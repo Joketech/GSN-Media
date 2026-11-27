@@ -35,6 +35,8 @@ const Editor=(()=>{
   close();
   const ticket=++opening;
   const d=await api('/designs/'+id);
+  // Populate sibling-size navigation for newly created packs and direct editor links.
+  if(d.pack_id)try{await App.loadDesigns()}catch{toast('This design is open, but the other pack sizes could not be loaded. Reload to try again.')}
   await KitHost.sheet();
   if(ticket!==opening)return;
   design=d;page=0;sel=null;undo=[];redo=[];dirty=false;conflict=false;tool=null;dockOpen=false;

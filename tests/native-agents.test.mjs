@@ -161,3 +161,17 @@ test('research does not count a bot verification screen as a readable source',as
  const worker=createNativeWorkers({env:{GSN_SEARXNG_URL:'http://search.local',GSN_FIRECRAWL_URL:'http://extract.local'},getConfig:async()=>({}),fetchImpl:async url=>String(url).includes('/search')?new Response(JSON.stringify({results:[{url:'https://example.org/challenge'}]})):new Response(JSON.stringify({data:{metadata:{title:'Just a moment...'},markdown:'Performing security verification. '.repeat(8)}}))});
  await assert.rejects(worker.run({agent:'Lyra',workspace_id:'main',input:{query:'A topic',ideas:false}}),/no readable sources/);
 });
+
+test('sourced Lyra ideas constrain numeric citations to sources actually read',async()=>{
+ let writing;const env={GSN_LOCAL_MODEL_URL:'http://model.local/v1',GSN_LOCAL_MODEL:'private',GSN_LOCAL_MODEL_PROTOCOL:'ollama',GSN_SEARXNG_URL:'http://search.local',GSN_FIRECRAWL_URL:'http://extract.local'};
+ const fetchImpl=async(url,o)=>{
+  if(String(url).includes('/search'))return new Response(JSON.stringify({results:[{url:'https://example.org/guidance',title:'Guidance'}]}));
+  if(String(url).includes('/scrape'))return new Response(JSON.stringify({data:{markdown:'Use accurate alternative text to explain an informative image. '.repeat(5)}}));
+  writing=JSON.parse(o.body);return new Response(JSON.stringify({model:'private',message:{content:JSON.stringify({ideas:[{title:'Accessible images',angle:'Describe the image',hook:'Make images understandable',source_indices:[0]}]})}}));
+ };
+ const result=await createNativeWorkers({env,getConfig:async()=>({}),fetchImpl}).run({agent:'Lyra',workspace_id:'main',input:{query:'Accessible images'}});
+ assert.deepEqual(writing.format.properties.ideas.items.properties.source_indices,{type:'array',items:{type:'integer',enum:[0]},minItems:1,maxItems:5});
+ assert.equal(JSON.parse(writing.messages[1].content).sources[0].index,0);assert.deepEqual(result.ideas[0].sources,['https://example.org/guidance']);
+ const invalid=createNativeWorkers({env,getConfig:async()=>({}),fetchImpl:async(url,o)=>String(url).includes('/api/chat')?new Response(JSON.stringify({message:{content:JSON.stringify({ideas:[{title:'Invalid',angle:'Invalid',hook:'Invalid',source_indices:[9]}]})}})):fetchImpl(url,o)});
+ await assert.rejects(invalid.run({agent:'Lyra',workspace_id:'main',input:{query:'Accessible images'}}),/valid citation/);
+});

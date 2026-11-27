@@ -135,3 +135,15 @@ The corrected short-caption request passed four live private-model runs (about
 15–51 seconds). This confirms the exercised short-brief path, not unrestricted
 long-form writing reliability. Private-model drafts still require factual/editorial
 review. The CPU-only host can take several minutes for an Ideas request.
+
+The subsequent dashboard audit exercised a real source-backed Lyra run: three draft
+ideas linked to pages actually read. Native Ollama requests now constrain citation
+indices with a schema; malformed or unsupported citations still fail visibly. The
+Ideas page opens its own requests, carries the selected idea's copy into a draft,
+and shows native research as source research requiring human review. Native wait
+information uses completed runs when available, rather than the old short baseline.
+
+The audit also corrected physical PDF paper sizes and editor navigation between
+sizes in a pack. PNG, JPG, PDF, HTML and a vertical H.264 MP4 were downloaded in the
+browser. Browser MP4 is a slide export; it does not turn the native Flux SVG worker
+into an MP4 rendering service. Social publishing remains disconnected in this review.

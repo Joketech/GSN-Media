@@ -104,12 +104,13 @@ function canvasImage(canvas,type,quality=.96){
  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Could not encode this format.')),type,quality));
 }
 
-async function designPdf(canvases,width,height,scale){
+async function designPdf(canvases,width,height,design){
  const encoder=new TextEncoder(),parts=[],offsets=[0];
  let length=0;
  const append=value=>{const bytes=typeof value==='string'?encoder.encode(value):value;parts.push(bytes);length+=bytes.length;};
  const object=(id,content)=>{offsets[id]=length;append(`${id} 0 obj\n`);for(const part of content)append(part);append('\nendobj\n');};
- const pageWidth=width*.375/scale,pageHeight=height*.375/scale;
+ const {pdfPageSize}=await import('./print-size.mjs');
+ const [pageWidth,pageHeight]=pdfPageSize(design);
  append('%PDF-1.4\n');
  object(1,['<< /Type /Catalog /Pages 2 0 R >>']);
  object(2,[`<< /Type /Pages /Count ${canvases.length} /Kids [${canvases.map((_,i)=>3+i*3+' 0 R').join(' ')}] >>`]);
@@ -151,12 +152,15 @@ async function downloadDesignVideo(images){download(await designVideoBlob(images
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  // A page set up for printing: one sheet per design page, exactly the design's size, text and shapes kept as real text and vectors.
  async function printDoc(design,cards,style,name){
-  const w=design.size.w,h=design.size.h,body=cards.map(c=>`<section class="pg">${c}</section>`).join('');
+  const {pdfPageSize}=await import('./print-size.mjs');
+  const [pageWidth,pageHeight]=pdfPageSize(design);
+  const w=design.size.w,h=design.size.h,body=cards.map(c=>`<section class="pg"><div class="sheet">${c}</div></section>`).join('');
   return `<!doctype html><meta charset="utf-8"><title>${GSNKit.esc(name)}</title><style>${style}
-@page{size:${w}px ${h}px;margin:0}
+@page{size:${pageWidth}pt ${pageHeight}pt;margin:0}
 html,body{margin:0;padding:0;background:#fff}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact;animation:none!important}
-.pg{width:${w}px;height:${h}px;overflow:hidden;position:relative;break-after:page;page-break-after:always}
+.pg{width:${pageWidth}pt;height:${pageHeight}pt;overflow:hidden;position:relative;break-after:page;page-break-after:always}
+.sheet{width:${w}px;height:${h}px;transform-origin:top left;transform:scale(${pageWidth/(w*.75)})}
 .pg:last-child{break-after:auto;page-break-after:auto}
 .pg .art{width:${w}px!important;height:${h}px!important;border-radius:0!important;margin:0!important}</style>${await inlineGsnPhotos(body)}`;
  }
@@ -193,7 +197,7 @@ html,body{margin:0;padding:0;background:#fff}
   const canvases=[];
   // Each page carries only the picture sheets it uses; one shared stylesheet would embed every sheet into every page.
   for(let i=0;i<cards.length;i++){onProgress(i,cards.length);canvases.push(await rasterDesignPage(cards[i],await css(cards[i]),W,H));await sleep(0)}
-  if(type==='pdf')download(await designPdf(canvases,W,H,scale),`${name}.pdf`,'application/pdf');
+  if(type==='pdf')download(await designPdf(canvases,W,H,design),`${name}.pdf`,'application/pdf');
   else if(type==='mp4')await downloadDesignVideo(await Promise.all(canvases.map(c=>loadDesignImage(c.toDataURL('image/png')))));
   else{
    const mime=type==='jpeg'?'image/jpeg':'image/png',ext=type==='jpeg'?'jpg':'png';

@@ -18,6 +18,7 @@ const Ideas=(()=>{
  }
  function statusPill(){
   const a=S.opts?.agent;if(!a)return '';
+  if(a.implementation==='hand-coded')return `<span class="idea-status on" title="The studio's native assignment queue is available. Model or research errors appear on the request.">● ${esc(a.name)} worker available</span>`;
   return a.online?`<span class="idea-status on" title="The research agent is checking for new requests.">● ${esc(a.name)} is online</span>`
    :`<span class="idea-status off" title="${a.last_seen?'Last seen '+esc(ago(a.last_seen)):'Not seen yet'}">● ${esc(a.name)} is offline. Requests wait here until the research agent is back.</span>`;
  }
@@ -37,8 +38,8 @@ const Ideas=(()=>{
  }
 
  /* ---------- switches (shared by compose and refine) ---------- */
- function switches(){return `<div class="idea-switches">
-  <label class="idea-sw"><input type="checkbox" id="swPerp"><span><b>Research with Perplexity</b><small>Looks up live web facts to make your ideas more accurate and current. Useful for fact-heavy topics. Perplexity-style deep search on your own server: 5+ searches, full pages read, facts cross-checked, and every idea shows its sources. <em>${esc(fmt(S.opts?.perplexity))}.</em></small></span></label>
+ function switches(){const native=S.opts?.agent?.implementation==='hand-coded';return `<div class="idea-switches">
+  <label class="idea-sw"><input type="checkbox" id="swPerp"><span><b>${native?'Deep source research':'Research with Perplexity'}</b><small>${native?'Uses your own search and extraction services: five searches, at least three readable pages, and source links for each idea. No paid search API. Claims still require your review.':'Looks up live web facts to make your ideas more accurate and current. Useful for fact-heavy topics. Perplexity-style deep search on your own server: 5+ searches, full pages read, facts cross-checked, and every idea shows its sources.'} <em>${esc(fmt(S.opts?.perplexity))}.</em></small></span></label>
   <label class="idea-sw"><input type="checkbox" id="swSteroid"><span><b>Steroid mode</b><small>Adds stronger attention-grabbing writing and an extra self-review and rewrite to improve the ideas. <em>${esc(fmt(S.opts?.steroid))}.</em></small></span></label><p class="idea-eta" id="ideaEta" aria-live="polite"></p></div>`}
  const flags=()=>({perplexity:!!q('#swPerp')?.checked,steroid:!!q('#swSteroid')?.checked});
  function wireEta(){const el=q('#ideaEta');if(!el)return;const show=()=>{el.textContent=`Estimated wait with these choices: ${eta(flags())}.`};qa('#swPerp,#swSteroid').forEach(x=>x.addEventListener('change',show));show()}
@@ -53,11 +54,11 @@ const Ideas=(()=>{
   S.host.innerHTML=`${statusPill()}<div class="idea-doors">
    <button class="idea-door" data-go="own"><span class="idea-door-n">1</span><b>Your idea</b><small>Describe the content you want. ${esc(agentName())} researches it and gives you 5 ideas on that topic.</small></button>
    <button class="idea-door alt" data-go="generate"><span class="idea-door-n">2</span><b>Generate ideas</b><small>No idea in mind? ${esc(agentName())} writes 5 that fit your brand, your niche and your voice.</small></button></div>
-   ${open.length?`<div class="idea-open">${open.map(r=>`<button class="idea-chip" data-open="${r.id}">⏳ ${esc(agentName())} is working on “${esc(r.mode==='own'?r.prompt.slice(0,60):'ideas for your brand')}”</button>`).join('')}</div>`:''}
+   ${open.length?`<div class="idea-open">${open.map(r=>`<button class="idea-chip" data-idea-open="${r.id}">⏳ ${esc(agentName())} is working on “${esc(r.mode==='own'?r.prompt.slice(0,60):'ideas for your brand')}”</button>`).join('')}</div>`:''}
    <div class="idea-board"><div class="idea-tabs" role="tablist">${[['all','All requests',S.requests.length],['picked','Picked',count('picked')],['rejected','Rejected',count('rejected')],['new','Not decided',count('new')],['used','Used in a post',count('used')]].map(([k,l,n])=>`<button role="tab" aria-selected="${S.filter===k}" data-filter="${k}">${l} <i>${n}</i></button>`).join('')}</div>
    <label class="idea-search"><input id="ideaSearch" type="search" placeholder="Search your ideas, including the ones you rejected" aria-label="Search your ideas" value="${esc(S.search)}"></label>
-   ${list.length?list.map(r=>`<button class="idea-row" data-open="${r.id}"><span class="idea-row-t">${esc(r.mode==='own'?r.prompt:'Ideas for your brand')}${r.parent_id?' <em>· refined</em>':''}</span><small>${r.status==='done'?r.ideas.length+' ideas':r.status} · ${esc(ago(r.created_at))}${r.perplexity?' · Perplexity':''}${r.steroid?' · Steroid':''}</small></button>`).join(''):`<p class="empty">${S.requests.length?'Nothing here yet.':'Every idea you generate is kept here, including the ones you reject, so you can come back and post them later.'}</p>`}</div>`;
-  S.host.onclick=e=>{const g=e.target.closest('[data-go]');if(g)return show('compose',g.dataset.go);const o=e.target.closest('[data-open]');if(o)return show('request',o.dataset.open);const f=e.target.closest('[data-filter]');if(f){S.filter=f.dataset.filter;draw()}};
+   ${list.length?list.map(r=>`<button class="idea-row" data-idea-open="${r.id}"><span class="idea-row-t">${esc(r.mode==='own'?r.prompt:'Ideas for your brand')}${r.parent_id?' <em>· refined</em>':''}</span><small>${r.status==='done'?r.ideas.length+' ideas':r.status} · ${esc(ago(r.created_at))}${r.perplexity?' · Perplexity':''}${r.steroid?' · Steroid':''}</small></button>`).join(''):`<p class="empty">${S.requests.length?'Nothing here yet.':'Every idea you generate is kept here, including the ones you reject, so you can come back and post them later.'}</p>`}</div>`;
+  S.host.onclick=e=>{const g=e.target.closest('[data-go]');if(g)return show('compose',g.dataset.go);const o=e.target.closest('[data-idea-open]');if(o)return show('request',o.dataset.ideaOpen);const f=e.target.closest('[data-filter]');if(f){S.filter=f.dataset.filter;draw()}};
   const sb=q('#ideaSearch',S.host);if(sb)sb.oninput=()=>{S.search=sb.value;const at=sb.selectionStart;draw();const n=q('#ideaSearch',S.host);if(n){n.focus();n.setSelectionRange(at,at)}};
  }
 
@@ -131,7 +132,7 @@ const Ideas=(()=>{
  async function makePost(r,n){
   if(S.busy)return;S.busy=true;const i=r.ideas[n];
   try{
-   const d=await api('/designs',{method:'POST',body:{template_id:3,platform:'instagram-post',title:i.title.slice(0,80)}});
+   const d=await api('/designs',{method:'POST',body:{template_id:3,platform:'instagram-post',title:i.title.slice(0,80),copy:[{title:i.title,body:i.hook},{title:'The idea',body:i.angle},{title:'Review before posting',body:'Check the wording and original sources before publishing.'}],notes:`Idea request ${r.id}, idea ${n}. Review the original sources on the Ideas page before publishing.`}});
    await api(`/ideas/requests/${r.id}/ideas/${n}`,{method:'PATCH',body:{status:'used',design_id:d.id}});
    toast('Started a post from this idea.');location.hash='#editor/'+d.id;
   }catch(e){toast(e.message)}finally{S.busy=false}

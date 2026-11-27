@@ -36,6 +36,7 @@ const Water=(()=>{
   }
  }
  function size(){
+  if(!front?.isConnected||!front.clientWidth||!front.clientHeight)return;
   dpr=Math.min(window.devicePixelRatio||1,1.5);
   w=front.clientWidth;h=front.clientHeight;
   for(const c of [front,back]){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr)}
@@ -177,6 +178,7 @@ const Water=(()=>{
  }
  function still1(){paintLayer();fctx.clearRect(0,0,w,h);fctx.drawImage(layer,0,0,w,h);copyMirror()}
  function start(el,opts){
+  if(!el?.isConnected||!el.clientWidth||!el.clientHeight)return;
   sparse=!!opts?.sparse;setScene(opts?.scene||'room-bg.jpg',opts?.sceneEl);
   back=el;front=el.parentElement.querySelector('.water-front');if(!front)return;
   bctx=back.getContext('2d');fctx=front.getContext('2d');

@@ -64,7 +64,7 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
   const measured=(key)=>{const only=done.filter(r=>r[key]&&!r[key==='perplexity'?'steroid':'perplexity']).map(secs);if(plain.length>=MIN_SAMPLES&&only.length>=MIN_SAMPLES)return Math.max(1,Math.round(avg(only)-avg(plain)));return null;};
   const out={};
   for(const k of ['perplexity','steroid']){const m=measured(k);out[k]=m!==null?{seconds:m,source:'measured',samples:done.filter(r=>r[k]).length}:{min:DEFAULT_EXTRA[k].min,max:DEFAULT_EXTRA[k].max,source:'estimate'};}
-  out.base=plain.length>=MIN_SAMPLES?{seconds:Math.max(1,Math.round(avg(plain))),source:'measured',samples:plain.length}:{...DEFAULT_BASE,source:'estimate'};
+  out.base=plain.length>=(submitNative?1:MIN_SAMPLES)?{seconds:Math.max(1,Math.round(avg(plain))),source:'measured',samples:plain.length}:{...(submitNative?{min:60,max:360}:DEFAULT_BASE),source:'estimate'};
   const seen=lastPoll.get(ws)||0;
   out.agent={name:IDEA_AGENT,online:!!submitNative||!!seen&&clock()-seen<ONLINE_MS,last_seen:seen?new Date(seen).toISOString():null,...(submitNative?{implementation:'hand-coded'}:{})};
   return out;
