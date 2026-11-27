@@ -18,6 +18,9 @@ def main():
     parser.add_argument('--base',default=os.environ.get('GSN_BASE_URL','http://127.0.0.1:4188'))
     sub=parser.add_subparsers(dest='command',required=True)
     sub.add_parser('health');sub.add_parser('voices');sub.add_parser('templates');sub.add_parser('jobs')
+    sub.add_parser('assignments');sub.add_parser('agent-status')
+    assign=sub.add_parser('assign');assign.add_argument('--json',required=True);assign.add_argument('--key',required=True)
+    assignment=sub.add_parser('assignment');assignment.add_argument('id')
     voice=sub.add_parser('save-voice');voice.add_argument('--name',required=True);voice.add_argument('--audio',required=True);voice.add_argument('--transcript-file',required=True)
     create=sub.add_parser('create');create.add_argument('--json',required=True);create.add_argument('--key',required=True);create.add_argument('--image');
     job=sub.add_parser('status');job.add_argument('id')
@@ -49,7 +52,11 @@ def main():
             except Exception: message=str(exc.code)
             raise ValueError('Studio HTTP '+str(exc.code)+': '+message) from None
     if hasattr(args,'id') and not re.fullmatch(r'[a-f0-9-]{36}',args.id): raise ValueError('Invalid job ID.')
-    if args.command in ('health','voices','templates','jobs'): result=request('/'+args.command)
+    if args.command=='assignments': result=request('/agents/tasks')
+    elif args.command=='agent-status': result=request('/agents/status')
+    elif args.command=='assign': result=request('/agents/tasks',json.loads(Path(args.json).read_text()),args.key)
+    elif args.command=='assignment': result=request('/agents/tasks/'+args.id)
+    elif args.command in ('health','voices','templates','jobs'): result=request('/'+args.command)
     elif args.command=='save-voice':
         audio=Path(args.audio).read_bytes()
         if len(audio)>20*1024*1024: raise ValueError('Voice sample exceeds 20 MB.')

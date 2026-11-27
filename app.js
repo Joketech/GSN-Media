@@ -118,5 +118,5 @@ const App=(()=>{
   catch(error){document.body.classList.remove('portal-open');show('stage');$('#stage').innerHTML=`<div class="boot-error"><h1>The studio can’t reach its server.</h1><p>${esc(error.message)}</p><p class="muted">Open this page through the studio server (for example <code>http://localhost:4188</code>), or through your SSH tunnel.</p></div>`;return}
   await route();
  }
- return {$,$$,esc,icon,platformIcon,api,toast,state,setWorkspace,preset,groupOf,ago,loadDesigns,createPack,start,route};
+ return {$,$$,esc,icon,platformIcon,api,toast,state,setWorkspace,workspaceHeaders:()=>workspace?{'X-GSN-Workspace':workspace}:{},preset,groupOf,ago,loadDesigns,createPack,start,route};
 })();

@@ -47,7 +47,7 @@ export function ideaInstructions(r){
  return lines.filter(Boolean).join('\n');
 }
 
-export function createIdeas({list,load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink}){
+export function createIdeas({list,load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink,submitNative,cancelNative}){
  const iso=()=>new Date(clock()).toISOString();
  const publicIdea=({id,title,angle,hook,why_it_works,format,sources,review_note,status,design_id,updated_at})=>({id,title,angle,hook,why_it_works,format,sources:sources||[],review_note:review_note||'',status,design_id:design_id||null,updated_at:updated_at||null});
  const publicReq=r=>({id:r.id,mode:r.mode,prompt:r.prompt,parent_id:r.parent_id||null,feedback:r.feedback||'',perplexity:!!r.perplexity,steroid:!!r.steroid,status:r.status,agent:r.agent,model:r.model||'',searched:!!r.searched,error:r.error||'',brand:r.brand,created_at:r.created_at,started_at:r.started_at||null,completed_at:r.completed_at||null,ideas:(r.ideas||[]).map(publicIdea)});
@@ -66,7 +66,7 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
   for(const k of ['perplexity','steroid']){const m=measured(k);out[k]=m!==null?{seconds:m,source:'measured',samples:done.filter(r=>r[k]).length}:{min:DEFAULT_EXTRA[k].min,max:DEFAULT_EXTRA[k].max,source:'estimate'};}
   out.base=plain.length>=MIN_SAMPLES?{seconds:Math.max(1,Math.round(avg(plain))),source:'measured',samples:plain.length}:{...DEFAULT_BASE,source:'estimate'};
   const seen=lastPoll.get(ws)||0;
-  out.agent={name:IDEA_AGENT,online:!!seen&&clock()-seen<ONLINE_MS,last_seen:seen?new Date(seen).toISOString():null};
+  out.agent={name:IDEA_AGENT,online:!!submitNative||!!seen&&clock()-seen<ONLINE_MS,last_seen:seen?new Date(seen).toISOString():null,...(submitNative?{implementation:'hand-coded'}:{})};
   return out;
  }
  const logActivity=(ws,task,status,model,detail,actor)=>{const id=randomUUID();return save(id,{record_type:'activity',id,workspace_id:ws,agent:IDEA_AGENT,task,model:model||'',status,detail:detail||'',by:actor,created_at:iso()}).catch(()=>{});};
@@ -77,7 +77,7 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
   if(p==='/api/v1/ideas/options'&&req.method==='GET'){json(res,200,await options(ws));return true;}
   if(p==='/api/v1/ideas/requests'&&req.method==='GET'){
    if(!human)lastPoll.set(ws,clock());
-   const status=url.searchParams.get('status'),all=(await list('idea_request')).filter(r=>inWs(r,ws)&&(!status||r.status===status)).sort((a,b)=>b.created_at.localeCompare(a.created_at));
+   const status=url.searchParams.get('status'),all=(await list('idea_request')).filter(r=>inWs(r,ws)&&(human||!r.native)&&(!status||r.status===status)).sort((a,b)=>b.created_at.localeCompare(a.created_at));
    json(res,200,{requests:all.slice(0,200).map(human?publicReq:forAgent),total:all.length});return true;}
   if(p==='/api/v1/ideas/requests'&&req.method==='POST'){
    if(!human)throw new InputError('Only a creator can ask for ideas.',403);
@@ -96,16 +96,17 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
     const open=(await list('idea_request')).filter(r=>inWs(r,ws)&&(r.status==='pending'||r.status==='working')).length;
     if(open>=5)throw new InputError('Five requests are already waiting for the research agent. Wait for one to finish.',429);
     const r={record_type:'idea_request',id:randomUUID(),workspace_id:ws,mode,prompt,parent_id:parent?parent.id:null,feedback,previous,perplexity:b.perplexity===true,steroid:b.steroid===true,status:'pending',agent:IDEA_AGENT,brand,ideas:[],created_at:iso(),created_by:ctx.actor||ctx.who};
-    await save(r.id,r);return r;});
+    if(submitNative)r.native=true;await save(r.id,r);return r;});
+   if(submitNative){try{const task=await submitNative(rec);await serial(async()=>{const r=await readReq(rec.id,ws);r.native_task_id=task.id;await save(r.id,r);});}catch{rec.status='failed';rec.error='The native research assignment could not be queued.';rec.completed_at=iso();await save(rec.id,rec);}}
    json(res,201,publicReq(rec));return true;}
   const m=p.match(/^\/api\/v1\/ideas\/requests\/([a-f0-9-]{36})(?:\/(claim|result|ideas\/(\d))?)?$/);
   if(m){
    const id=m[1],act=m[2]&&m[2].startsWith('ideas/')?'idea':m[2];
    if(!act&&req.method==='GET'){json(res,200,(human?publicReq:forAgent)(await readReq(id,ws)));return true;}
-   if(!act&&req.method==='DELETE'){if(!human)throw new InputError('Only a creator can remove requests.',403);await serial(async()=>{const x=await readReq(id,ws);if(x.status==='working')throw new InputError('The research agent is already working on this one. Wait for it to finish, then reject the ideas you do not want.',409);await unlink(file(id));});json(res,200,{ok:true});return true;}
+   if(!act&&req.method==='DELETE'){if(!human)throw new InputError('Only a creator can remove requests.',403);await serial(async()=>{const x=await readReq(id,ws);if(x.status==='working')throw new InputError('The research agent is already working on this one. Wait for it to finish, then reject the ideas you do not want.',409);if(x.status==='pending'&&x.native_task_id&&cancelNative)await cancelNative(x.native_task_id,ws);await unlink(file(id));});json(res,200,{ok:true});return true;}
    if(act==='claim'&&req.method==='POST'){
     if(human)throw new InputError('Only the research agent claims requests.',403);
-    const r=await serial(async()=>{const x=await readReq(id,ws);if(x.status!=='pending')throw new InputError('That request is already '+x.status+'.',409);x.status='working';x.started_at=iso();await save(id,x);return x;});
+    const r=await serial(async()=>{const x=await readReq(id,ws);if(x.native)throw new InputError('This request belongs to the native worker.',409);if(x.status!=='pending')throw new InputError('That request is already '+x.status+'.',409);x.status='working';x.started_at=iso();await save(id,x);return x;});
     await logActivity(ws,`Researching ideas: ${r.mode==='own'?r.prompt.slice(0,120):'brand ideas'}`,'started','',`${r.perplexity?'Perplexity on. ':''}${r.steroid?'Steroid mode on.':''}`.trim(),ctx.actor||ctx.who);
     json(res,200,forAgent(r));return true;}
    if(act==='result'&&req.method==='POST'){
@@ -113,6 +114,7 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
     const b=await body(req);
     const r=await serial(async()=>{
      const x=await readReq(id,ws);if(x.status!=='working'&&x.status!=='pending')throw new InputError('That request is already '+x.status+'.',409);
+     if(x.native)throw new InputError('This request belongs to the native worker.',403);
      if(b.status==='failed'){x.status='failed';x.error=text(b.error??'The agent could not finish.','error',500);x.completed_at=iso();await save(id,x);return x;}
      if(!Array.isArray(b.ideas)||b.ideas.length<1||b.ideas.length>5)throw new InputError('Send 1 to 5 ideas.');
      if(x.perplexity&&b.searched!==false&&!b.ideas.some(i=>Array.isArray(i.sources)&&i.sources.length))throw new InputError('Research with Perplexity was on, so every run needs sources. Send the pages you used, or send searched:false if the search failed.');
@@ -131,5 +133,20 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
   }
   return false;
  }
- return {handle,options};
+ async function syncNative(readTask){
+  for(const r of (await list('idea_request')).filter(r=>r.native_task_id&&['pending','working'].includes(r.status))){
+   const t=await readTask(r.native_task_id,r.workspace_id||'main');
+   if(t.state==='queued')continue;
+   await serial(async()=>{const x=await readReq(r.id,r.workspace_id||'main');if(!['pending','working'].includes(x.status))return;
+    if(!x.started_at){x.started_at=t.started_at||iso();await logActivity(x.workspace_id,'Native Lyra started an idea request','started','','','native-worker');}
+    if(t.state==='running')x.status='working';
+    else if(t.state==='completed'&&t.result?.ideas?.length){
+     const result=t.result,now=iso();x.ideas=result.ideas.slice(0,5).map((i,n)=>({id:String(n),title:i.title,angle:i.angle,hook:i.hook,why_it_works:'',format:'',review_note:i.review_note||'',sources:i.sources.map(url=>({url,title:result.sources.find(s=>s.url===url)?.title||url})),status:'new',updated_at:now}));
+     x.status='done';x.model=result.model||'';x.searched=result.searched===true;x.completed_at=t.finished_at;await logActivity(x.workspace_id,`Native Lyra wrote ${x.ideas.length} draft ideas`,'done',x.model,'Owner review required.','native-worker');
+    }else{x.status='failed';x.error=t.message||'The native research task did not return usable ideas.';x.completed_at=t.finished_at||iso();await logActivity(x.workspace_id,'Native Lyra needs attention','failed','',x.error,'native-worker');}
+    await save(x.id,x);
+   });
+  }
+ }
+ return {handle,options,syncNative};
 }

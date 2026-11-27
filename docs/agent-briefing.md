@@ -56,6 +56,22 @@ End every task with this, in plain words:
 3. **Problems:** failures, missing access or anything you could not verify.
 4. **Model used:** the model name, matching your activity log entry.
 
-## Magic stick
+## Native agent workers (review branch)
+
+The owner requested that existing Hermes Mira remain the personal assistant and
+orchestrator, using the existing Telegram connection. Lyra, Seline, Spectra, Flux and
+Relay now have hand-coded workers in `native-workers.mjs`, persisted assignments in
+`agent-tasks.mjs`, and an assignment/results interface on Agents. No second bot or
+Hermes instance is created. `GSN_NATIVE_IDEAS=1` routes new Ideas-tab requests to
+native Lyra; the legacy runner is retained only for compatibility. The direct private
+model/search/extraction services must be configured and tested. Flux currently emits
+animated SVG, not MP4. Relay creates review-only batches and cannot approve/publish.
+See `integrations/hermes/NATIVE-WORKERS.md` for supported inputs, operator configuration,
+actual notification receipt handling, and integration limitations. A configured worker
+is not a verified online external service. Do not report Mira connected solely because
+a manual Telegram test succeeded. This implementation awaits owner review and has not
+been merged or deployed. Existing publishing approval gates and baseline refs remain.
+
+## Magic stick contract
 
 To make a flyer, invitation, event program, food schedule, notice, certificate, menu or thank-you card, call `POST /api/v1/magic/generate` (see `integrations/hermes/API.md`), then `POST /designs` with the returned `design`. Keep the returned `code` so the same layout can be regenerated with new words. Do not invent pictures; only use ones the owner supplied.

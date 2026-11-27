@@ -212,5 +212,14 @@ export function createPublisher({dataDir,env=process.env,fetchImpl=fetch,now=()=
   });
   return true;
  }
- return {handle,tick,configured,get settings(){return db.settings},settingsFor:S,ready};
+ // Native Relay can prepare a review batch, never approve it or trigger a send.
+ async function prepareReview(ws,sourceTaskId,input){return serial(async()=>{
+  const prior=db.batches.find(b=>b.source_task_id===sourceTaskId&&wsOf(b)===WS(ws));
+  if(prior)return {batch:prior,posts:db.posts.filter(p=>p.batch_id===prior.id)};
+  if(!Array.isArray(input.items)||!input.items.length||input.items.length>30)throw new PublishError('Supply 1–30 review posts.');
+  const items=input.items.map(sanitizeInput),batch={id:randomUUID(),source_task_id:sourceTaskId,workspace_id:WS(ws),title:clean(input.title,120,'title',true),notes:clean(input.notes,2000,'notes'),created_by:'Relay',created_at:iso(now())};
+  const posts=items.map(i=>{const p={title:'',notes:'',hashtags:[],design_id:'',media:[],...i,id:randomUUID(),batch_id:batch.id,workspace_id:WS(ws),status:'review',attempts:0,created_by:'Relay',created_at:iso(now())};log(p,'Relay','Prepared by native worker for owner review.');return p;});
+  db.batches.push(batch);db.posts.push(...posts);await persist();return {batch,posts};
+ });}
+ return {handle,tick,configured,prepareReview,get settings(){return db.settings},settingsFor:S,ready};
 }

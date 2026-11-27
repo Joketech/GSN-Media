@@ -194,10 +194,10 @@ const Dashboard=(()=>{
    <div class="tcard-foot"><button class="btn-dark" data-open="${d.id}">Open</button><button class="btn-light" data-act="delete" data-id="${d.id}" aria-label="Delete ${esc(d.title)}">${icon('trash')}</button></div></article>`).join('')}</div>`;
  }
  function agentsHtml(){
-  return `<section class="hello"><h1>Agents</h1></section>
+  return NativeAgents.html()+`<details><summary>Earlier agent activity records</summary><section class="hello"><h2>Activity history</h2></section>
   <div class="agents-page">${lead(GSNKit.agents).map(([name,role,text],i)=>`<article class="agent-card${name==='Mira'?' lead':''}">${agentAvatar(name,i)}<div><h3>${esc(name)}</h3><small>${esc(role)}</small><p>${esc(text)}</p><p class="act-stat" data-stat="${esc(name)}">Loading activity…</p></div></article>`).join('')}</div>
   <section class="act-log"><div class="sec-head"><h2>What the agents did</h2></div><div id="actLog"><p class="act-empty">Loading…</p></div>
-  <p class="act-note">These are the agents' own records: each one logs its name, the task, the AI model and the time. Nothing here is estimated.</p></section>`;
+  <p class="act-note">These are recorded activity reports. Native assignments and their outputs appear above.</p></section></details>`;
  }
  // Fills the Agents page from the activity the agents logged themselves.
  async function loadActivity(){
@@ -273,7 +273,7 @@ const Dashboard=(()=>{
   const grid=$('#tgrid');if(ui.view==='templates'&&grid){Library.hydrate(grid,curPreset().ratio,$('#view'));wireLibrary()}else if(grid){const [rw,rh]=curPreset().ratio.split(' / ').map(Number);grid.style.setProperty('--ar',rw/rh);Library.hydrate(grid,curPreset().ratio)}
   if(ui.view==='designs')drawDesignPreviews();
   if(ui.view==='settings')loadConfig();
-  if(ui.view==='agents')loadActivity();
+  if(ui.view==='agents'){loadActivity();NativeAgents.mount($('#nativeAgents'))}else NativeAgents.stop();
   applyWorking();pollJobs();if(ui.view==='dashboard')HeroGlobe.mount($('.hero-globe'));
   if(ui.view==='people')People.mount($('#ppHost'));
   if(ui.view==='ideas')Ideas.mount($('#ideasHost'));

@@ -13,6 +13,8 @@ import {createAccounts} from './accounts.mjs';
 import {createPublisher} from './publisher.mjs';
 import {createIdeas} from './ideas-api.mjs';
 import {createImageTools} from './image-tools.mjs';
+import {createNativeWorkers} from './native-workers.mjs';
+import {createAgentTasks} from './agent-tasks.mjs';
 import {generate as magicGenerate,decode as magicDecode,catalog as magicCatalog,MagicError} from './magic-stick.mjs';
 
 const designTemplateCount=templateCatalog().length;
@@ -50,7 +52,19 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
  const serial=fn=>{const p=mutation.then(fn);mutation=p.catch(()=>{});return p;};
  async function list(type){await ready;const values=[];for(const name of await readdir(dataDir)){if(!name.endsWith('.json'))continue;try{const value=await load(name.slice(0,-5));if(value.record_type===type)values.push(value);}catch{}}return values.sort((a,b)=>b.created_at.localeCompare(a.created_at));}
  const imageTools=createImageTools({dataDir,fetchImpl,env:publishEnv,visualUrl,now:clock,InputError,json,body});
- const ideas=createIdeas({list:t=>list(t),load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink});
+ const ideas=createIdeas({list:t=>list(t),load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink,cancelNative:(id,ws)=>agentTasks.cancel(id,ws),submitNative:publishEnv.GSN_NATIVE_IDEAS==='1'?r=>agentTasks.enqueue({agent:'Lyra',title:'Ideas: '+(r.prompt||r.brand.niche).slice(0,100),input:{query:r.prompt||r.brand.niche,fromIdeas:true,plain:!r.perplexity,deep:r.perplexity,steroid:r.steroid,feedback:r.feedback,previous:r.previous}},{ws:r.workspace_id,who:'agent',actor:'native Ideas'},'ideas:'+r.id):undefined});
+ const agentsDir=path.join(dataDir,'agents');
+ const nativeWorkers=createNativeWorkers({env:publishEnv,fetchImpl,getConfig,
+  saveDesign:(task,input)=>serial(async()=>{
+   await ready;const previous=await load(task.id).catch(()=>null);if(previous?.record_type==='design'&&inWs(previous,task.workspace_id))return previous;
+   if((await list('design')).length>=500)throw new InputError('Maximum 500 saved designs.');
+   const design=sanitizeDesign(input,{templateCount:designTemplateCount}),at=new Date(clock()).toISOString();
+   const record={...design,id:task.id,record_type:'design',workspace_id:task.workspace_id,revision:1,created_at:at,updated_at:at,updated_by:'Spectra'};await save(record.id,record);return record;
+  }),
+  saveAnimation:async(task,svg)=>{await mkdir(agentsDir,{recursive:true});const target=path.join(agentsDir,task.id+'.svg');await writeFile(target+'.tmp',svg,{mode:0o600});await rename(target+'.tmp',target);},
+  prepareSchedule:(task,input)=>publisher.prepareReview(task.workspace_id,task.id,input)
+ });
+ const agentTasks=createAgentTasks({directory:agentsDir,workers:nativeWorkers,clock});
  const publicJob=j=>{const {fingerprint,...value}=j;return value;};
  const sameSite=req=>{const f=req.headers['sec-fetch-site'];if(f)return f==='same-origin';const o=req.headers.origin||req.headers.referer;try{return !!o&&new URL(o).host===req.headers.host}catch{return false}};
  const auth=req=>{const bearer=req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];if(bearer&&token&&same(bearer,token))return 'agent';const sid=req.headers.cookie?.match(/(?:^|;\s*)gsn_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(sid&&sessions.get(sid)>Date.now())return 'owner';if(openUi&&sameSite(req))return 'owner';return false;};
@@ -176,6 +190,7 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
   if(!ctx){if(accounts.enabled())throw new InputError('Sign in to continue.',401);if(!token&&!openUi)throw new InputError('V1 access key is not configured. Run deploy/setup-v1.sh.',503);throw new InputError(openUi?'Open the studio in your browser, or send the agent access key as a Bearer token.':'Studio access key required.',401);}
   if(!ctx.ws)throw new InputError('Your account is not in a workspace yet. Ask an administrator to add you to one.',403);
   const who=ctx.who,ws=ctx.ws;
+  if(await agentTasks.handle(req,res,url,ctx,{json,body}))return true;
   if(url.pathname.startsWith('/api/v1/ugc/')){
    const key=createHash('sha256').update(ws).digest('hex');
    if(!ugcQueues.has(key))ugcQueues.set(key,createCampaignQueue({directory:path.join(dataDir,'ugc-briefs',key),token,clock}));
@@ -306,5 +321,7 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
  }catch(e){if(!e.status)console.error('GSN v1 request error:',e.message);if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'Studio storage or service error. Check the server logs.'});else res.destroy();}return true;}
  const timer=setInterval(()=>reconcile().catch(()=>{}),10000);timer.unref();
  const pubTimer=setInterval(()=>publisher.tick().catch(()=>{}),30000);pubTimer.unref();
- return {handle,reconcile,publisher,close:()=>{clearInterval(timer);clearInterval(pubTimer)}};
+ let nativeSyncing=false;
+ const nativeTimer=publishEnv.GSN_NATIVE_IDEAS==='1'?setInterval(async()=>{if(nativeSyncing)return;nativeSyncing=true;try{await ideas.syncNative((id,ws)=>agentTasks.read(id,ws));}catch{}finally{nativeSyncing=false;}},2000):null;nativeTimer?.unref();
+ return {handle,reconcile,publisher,agentTasks,close:()=>{clearInterval(timer);clearInterval(pubTimer);if(nativeTimer)clearInterval(nativeTimer);agentTasks.close()}};
 }
