@@ -466,3 +466,14 @@ body[data-role=editor] .pp-del{display:none}
 @media(max-width:900px){.mg-cols{grid-template-columns:1fr}.mg-side{position:static}}
 
 .mg-how{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0 0 14px;padding:0;list-style:none}.mg-how li{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4}.mg-how b{color:#FA754E}
+
+/* Settings → AI brain */
+.ai-brain{margin-top:18px}.ai-brain .cfg-form{grid-column:1/-1}
+.ai-now{display:inline-flex;width:fit-content;max-width:100%;padding:6px 12px;border-radius:999px;font-size:.8rem;font-weight:700;background:#fff;border:1px solid var(--line);margin:4px 0 10px}
+.ai-now.on{color:#2f8a57}.ai-now.off{color:#a14a2c;background:#fff6f1}
+.ai-opt{display:flex!important;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;text-transform:none!important;letter-spacing:0!important;cursor:pointer;margin:8px 0!important}
+.ai-opt input{margin-top:4px;flex:none}.ai-opt b{display:block;font-size:.92rem;color:#3a2a30}.ai-opt small{display:block;font-size:.8rem;font-weight:500;color:#6b5a62;line-height:1.4}
+.ai-own{display:grid;gap:8px;padding:0 4px 8px}.ai-brain select{width:100%;margin-top:4px}
+.ai-allow{margin:12px 0;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid var(--line);font-size:.85rem}.ai-allow small{color:#6b5a62}
+.ai-bar{height:8px;border-radius:99px;background:#efe8ea;margin:8px 0 6px;overflow:hidden}.ai-bar i{display:block;height:100%;background:#54B77D;border-radius:99px}
+.act-table td small{display:block;font-size:.72rem;color:#8a7a82}

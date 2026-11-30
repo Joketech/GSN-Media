@@ -26,7 +26,7 @@ test('instructions fix what Perplexity and Steroid mean',()=>{
 test('only people ask for ideas and only the agent answers',async()=>{
  const t=await setup();try{
   assert.equal((await t.agent('/ideas/requests','POST',{mode:'own',prompt:'x'})).status,403,'an agent cannot ask');
-  assert.deepEqual(await (await t.agent('/ideas/options')).json(),{perplexity:{min:60,max:120,source:'estimate'},steroid:{min:30,max:60,source:'estimate'},base:{min:20,max:45,source:'estimate'},agent:{name:'Lyra',online:false,last_seen:null}});
+  assert.deepEqual(await (await t.agent('/ideas/options')).json(),{perplexity:{min:60,max:120,source:'estimate'},steroid:{min:30,max:60,source:'estimate'},base:{min:20,max:45,source:'estimate'},agent:{name:'Lyra',online:false,last_seen:null,builtin:false,brain:''},cost:null});
   // the agent counts as online once it looks for work, and offline again after 90 seconds of silence
   await t.agent('/ideas/requests?status=pending');assert.equal((await (await t.human('/ideas/options')).json()).agent.online,true);
   t.tick(91);assert.equal((await (await t.human('/ideas/options')).json()).agent.online,false);

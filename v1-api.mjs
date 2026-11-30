@@ -13,6 +13,9 @@ import {createAccounts} from './accounts.mjs';
 import {createPublisher} from './publisher.mjs';
 import {createIdeas} from './ideas-api.mjs';
 import {createImageTools} from './image-tools.mjs';
+import {createBrain} from './agent-brain.mjs';
+import {createTools,createQueue} from './agent-engine.mjs';
+import {createBuiltinLyra} from './agent-ideas.mjs';
 import {generate as magicGenerate,decode as magicDecode,catalog as magicCatalog,MagicError} from './magic-stick.mjs';
 
 const designTemplateCount=templateCatalog().length;
@@ -27,7 +30,7 @@ async function body(req){if(!req.headers['content-type']?.startsWith('applicatio
 const text=(value,name,max,required=true)=>{if(typeof value!=='string'||value.length>max||(required&&!value.trim()))throw new InputError(`${name} must contain ${required?'1':'0'}–${max} characters.`);return value.trim();};
 const decode=(value,max)=>{if(typeof value!=='string'||!value||value.length>Math.ceil(max/3)*4||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))throw new InputError('Invalid or oversized base64 file.');const b=Buffer.from(value,'base64');if(b.length>max)throw new InputError('File is too large.',413);return b;};
 
-export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.env.GSN_DATA_DIR||path.resolve('data/v1'),token=process.env.GSN_AGENT_TOKEN||'',voiceUrl=process.env.VOICE_WORKER_URL||'',visualUrl=process.env.VISUAL_WORKER_URL||'',cutoutUrl=process.env.CUTOUT_WORKER_URL||'http://cutout:8092',fetchImpl=fetch,openUi=process.env.GSN_REQUIRE_KEY!=='1'}={}){
+export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.env.GSN_DATA_DIR||path.resolve('data/v1'),token=process.env.GSN_AGENT_TOKEN||'',voiceUrl=process.env.VOICE_WORKER_URL||'',visualUrl=process.env.VISUAL_WORKER_URL||'',cutoutUrl=process.env.CUTOUT_WORKER_URL||'http://cutout:8092',fetchImpl=fetch,openUi=process.env.GSN_REQUIRE_KEY!=='1',lookupImpl=undefined}={}){
  const accounts=createAccounts({dataDir,now:clock});
  const ugcQueues=new Map();
  const publisher=createPublisher({dataDir,fetchImpl,env:publishEnv,now:clock,credentials:ws=>accounts.credentials(ws)});
@@ -51,6 +54,13 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
  async function list(type){await ready;const values=[];for(const name of await readdir(dataDir)){if(!name.endsWith('.json'))continue;try{const value=await load(name.slice(0,-5));if(value.record_type===type)values.push(value);}catch{}}return values.sort((a,b)=>b.created_at.localeCompare(a.created_at));}
  const imageTools=createImageTools({dataDir,fetchImpl,env:publishEnv,visualUrl,now:clock,InputError,json,body});
  const ideas=createIdeas({list:t=>list(t),load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink});
+ // The dashboard's own agents (no outside agent framework): brain, tools, a fair queue, and Lyra on the Ideas tab.
+ const brain=createBrain({env:publishEnv,fetchImpl,load,save:(id,v)=>serial(()=>save(id,v)),clock,resolve:lookupImpl});
+ const agentTools=createTools({env:publishEnv,fetchImpl,resolve:lookupImpl});
+ const agentQueue=createQueue({concurrency:Math.max(1,Math.min(8,Number(publishEnv.AGENT_CONCURRENCY)||2))});
+ const lyra=createBuiltinLyra({brain,tools:agentTools,queue:agentQueue,ideas,clock,limits:{maxUsd:publishEnv.AGENT_MAX_USD_PER_RUN,maxSeconds:publishEnv.AGENT_MAX_SECONDS}});
+ ideas.setBuiltin(lyra);
+ ready.then(async()=>lyra.resume(await list('idea_request'))).catch(()=>{});
  const publicJob=j=>{const {fingerprint,...value}=j;return value;};
  const sameSite=req=>{const f=req.headers['sec-fetch-site'];if(f)return f==='same-origin';const o=req.headers.origin||req.headers.referer;try{return !!o&&new URL(o).host===req.headers.host}catch{return false}};
  const auth=req=>{const bearer=req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];if(bearer&&token&&same(bearer,token))return 'agent';const sid=req.headers.cookie?.match(/(?:^|;\s*)gsn_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(sid&&sessions.get(sid)>Date.now())return 'owner';if(openUi&&sameSite(req))return 'owner';return false;};
@@ -267,6 +277,22 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
    const rec={record_type:'config',id:configId(ws),workspace_id:ws,...next,updated_at:new Date(clock()).toISOString(),updated_by:ctx.actor||who};
    await serial(()=>save(rec.id,rec));json(res,200,publicConfig(rec));return true;}
   if(await ideas.handle(req,res,url,ctx))return true;
+  // ----- AI brain for the built-in agents. Managers choose it in Settings; keys are stored here and never sent back.
+  if(url.pathname==='/api/v1/ai/brain'&&req.method==='GET'){
+   if(!(ctx.who==='owner'||ctx.user))throw new InputError('Only people can see the AI settings.',403);
+   json(res,200,{...await brain.describe(ws),tools:agentTools.available(),queue:agentQueue.size()});return true;}
+  if(url.pathname==='/api/v1/ai/brain'&&req.method==='PUT'){
+   if(ctx.who!=='owner')throw new InputError('Only a manager can change the AI settings.',403);
+   try{json(res,200,await brain.update(ws,await body(req),ctx.actor||who))}catch(e){if(e instanceof InputError)throw e;throw new InputError(e.message)}return true;}
+  if(url.pathname==='/api/v1/ai/test'&&req.method==='POST'){
+   if(ctx.who!=='owner')throw new InputError('Only a manager can test the AI settings.',403);
+   const b=await brain.resolveFor(ws);if(!b)throw new InputError('Choose the studio AI or add your own key first.');
+   const t0=clock();
+   try{await brain.assertBudget(ws,b,0);const r=await brain.chat(b,{messages:[{role:'user',content:'Reply with the single word OK.'}],maxTokens:20,timeoutMs:30_000});
+    const {costOf}=await import('./agent-brain.mjs');const usd=costOf(r.usage,b.price);await brain.record(ws,b,usd);
+    json(res,200,{ok:true,model:r.model,reply:String(r.message.content||'').slice(0,40),seconds:Math.round((clock()-t0)/100)/10,cost_usd:usd,brain:b.label});}
+   catch(e){json(res,200,{ok:false,error:e.message,brain:b.label})}
+   return true;}
   // ----- Agent activity log. Each Hermes agent records what it did (agent, task, AI model, time); the dashboard shows exactly this and nothing else.
   if(url.pathname==='/api/v1/activity'&&req.method==='POST'){
    const p=await body(req),agent=AGENTS.find(a=>a.toLowerCase()===String(p.agent||'').trim().toLowerCase());
@@ -277,8 +303,8 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
   if(url.pathname==='/api/v1/activity'&&req.method==='GET'){
    const limit=Math.max(1,Math.min(200,Number(url.searchParams.get('limit'))||50)),only=url.searchParams.get('agent')?.toLowerCase();
    const all=(await list('activity')).filter(a=>inWs(a,ws)).sort((a,b)=>b.created_at.localeCompare(a.created_at));
-   const summary=Object.fromEntries(AGENTS.map(a=>[a,{agent:a,done:0,failed:0,started:0,last_at:null,last_task:null,models:{}}]));
-   for(const a of all){const m=summary[a.agent];if(!m)continue;m[a.status]=(m[a.status]||0)+1;if(!m.last_at){m.last_at=a.created_at;m.last_task=a.task}if(a.model&&a.status!=='started')m.models[a.model]=(m.models[a.model]||0)+1}
+   const summary=Object.fromEntries(AGENTS.map(a=>[a,{agent:a,done:0,failed:0,started:0,last_at:null,last_task:null,models:{},cost_usd:0}]));
+   for(const a of all){const m=summary[a.agent];if(!m)continue;m[a.status]=(m[a.status]||0)+1;if(!m.last_at){m.last_at=a.created_at;m.last_task=a.task}if(a.model&&a.status!=='started')m.models[a.model]=(m.models[a.model]||0)+1;if(typeof a.cost_usd==='number')m.cost_usd=Math.round((m.cost_usd+a.cost_usd)*1e6)/1e6}
    json(res,200,{activity:all.filter(a=>!only||a.agent.toLowerCase()===only).slice(0,limit).map(({record_type,workspace_id,...v})=>v),total:all.length,summary:Object.values(summary)});return true;}
   if(url.pathname==='/api/v1/jobs'&&req.method==='GET'){const all=(await list('job')).filter(j=>inWs(j,ws));json(res,200,{jobs:all.slice(0,200).map(publicJob),total:all.length});return true;}
   if(url.pathname==='/api/v1/jobs'&&req.method==='POST'){const key=req.headers['idempotency-key'];if(typeof key!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(key))throw new InputError('Supply an Idempotency-Key of 1–160 letters, digits, _, ., : or -.');const j=await submit(await body(req),key,ws);json(res,202,publicJob(j));return true;}
