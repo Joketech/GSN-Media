@@ -1,0 +1,32 @@
+# Subscription bridge for in-house testing (see README.md in this folder).
+# Runs as the locked-down "gsnai" user: it cannot read /root, /home or the studio's .env,
+# so even Codex (which keeps a read-only shell) only sees its own folder.
+[Unit]
+Description=GSN subscription bridge (ChatGPT/Claude plans for the dashboard agents, in-house only)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=gsnai
+Group=gsnai
+EnvironmentFile=/etc/gsn-ai-bridge.env
+WorkingDirectory=/var/lib/gsnai
+Environment=HOME=/var/lib/gsnai
+Environment=PATH=/var/lib/gsnai/.local/bin:/var/lib/gsnai/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node /opt/gsn-bridge/bridge.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/gsnai
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

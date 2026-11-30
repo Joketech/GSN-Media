@@ -41,6 +41,7 @@ export function createBuiltinLyra({brain,tools,queue,ideas,name='Lyra',clock=Dat
  /** Cost of a run, before anyone presses the button: measured from real runs when there are enough, otherwise estimated from the price list. */
  async function costs(ws,doneRuns=[]){
   const b=await brain.resolveFor(ws);if(!b)return null;
+  if(b.billing==='subscription')return {brain:b.label,source:b.source,subscription:true,price_known:false,price:null,note:'No per-use charge: this runs on your subscription. Each run counts toward your plan\'s usage limits.'};
   const out={brain:b.label,source:b.source,price_known:!!b.price,price:b.price};
   if(b.source==='studio')out.allowance={cap_usd:brain.monthlyCap(),spent_usd:Math.round(await brain.spent(ws)*10000)/10000};
   if(!b.price){out.note='Your provider bills your own account. Add the price per million tokens in Settings to see the cost here.';return out}

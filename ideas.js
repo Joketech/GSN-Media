@@ -9,7 +9,7 @@ const Ideas=(()=>{
  /* Money, shown before anyone presses the button (built-in agents only; null when the price is not known). */
  const dollars=v=>v===0?'$0':v<0.01?'$'+Number(v.toPrecision(1)):'$'+v.toFixed(2);
  const costPart=k=>{const c=S.opts?.cost?.[k];if(!c)return '';return c.source==='measured'?`about ${c.text}`:`${c.text}`};
- const costAdd=k=>{const c=S.opts?.cost;if(!c)return '';if(!c.price_known)return ' Cost: billed by your provider.';return ` Adds ${costPart(k)} per run${c[k].source==='measured'?' (measured)':' (estimate)'}.`};
+ const costAdd=k=>{const c=S.opts?.cost;if(!c)return '';if(c.subscription)return ' No per-use charge (your subscription).';if(!c.price_known)return ' Cost: billed by your provider.';return ` Adds ${costPart(k)} per run${c[k].source==='measured'?' (measured)':' (estimate)'}.`};
  function costTotal(f){
   const c=S.opts?.cost;if(!c)return '';if(!c.price_known)return c.note?' '+c.note:'';
   const lo=k=>c[k].usd??c[k].min_usd,hi=k=>c[k].usd??c[k].max_usd,keys=['base',...(f.perplexity?['perplexity']:[]),...(f.steroid?['steroid']:[])];

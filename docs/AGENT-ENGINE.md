@@ -18,6 +18,10 @@ Ideas tab ─▶ ideas-api.mjs ─▶ agent-ideas.mjs (Lyra) ─▶ agent-engine
 | `ideas-api.mjs` | Ideas storage and checks. `claim` and `finish` are shared by the built-in agent and outside agents (the Hermes runner still works). |
 | `tests/agent-engine.test.mjs` | Tests with a stand-in AI service, search and page reader. |
 
+## In-house now, public later
+- **In-house testing (now):** the agents run on the owner's own ChatGPT and Claude plans through the **subscription bridge** (`integrations/subscription-bridge/`). It has no per-use charge, and each run counts toward the plan's usage limits. Settings: `AGENT_AI_BILLING=subscription`, `AGENT_AI_TOOL_MODE=text`, and models `claude/…` / `codex/…` at price `0:0`.
+- **Public launch (later):** a paid API key with real prices (below). It's a settings change only. Personal plans must not serve other people.
+
 ## Money rules (fixed in code)
 - The studio provides the AI and pays per use (owner's decision). Users do not paste keys unless `AGENT_AI_ALLOW_OWN_KEYS=on`.
 - **Every studio model must have a price** in `AGENT_AI_MODELS` (`id:input$:output$` per 1 million tokens). A model without a price is ignored, so nothing runs at an unknown cost.
@@ -45,6 +49,8 @@ Prices on 15 Nov 2026 (OpenAI list prices, per 1 million tokens; confirm on Open
 | `AGENT_MAX_SECONDS` | `420` | Longest one run may take |
 | `AGENT_CONCURRENCY` | `2` | Agent jobs at the same time on the server |
 | `AGENT_AI_ALLOW_OWN_KEYS` | `off` | `on` lets workspaces use their own key |
+| `AGENT_AI_BILLING` | `api` | `subscription` for the in-house bridge (no per-use charge shown) |
+| `AGENT_AI_TOOL_MODE` | `native` | `text` for services without built-in tool calling (the bridge) |
 | `AGENT_SEARCH_URL` | empty | `http://host.docker.internal:8888` (SearXNG) |
 | `AGENT_READ_URL` | empty | `http://host.docker.internal:3002` (Firecrawl) |
 

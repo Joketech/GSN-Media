@@ -49,11 +49,27 @@ export function createTools({env=process.env,fetchImpl=fetch,resolve}={}){
  };
 }
 
+/* Plain-text tool use, for AI services without built-in tool calling (the subscription bridge).
+   The agent writes <tool>{"name":"web_search","arguments":{"query":"…"}}</tool>; the engine runs it and replies with the result. */
+export function textToolGuide(schemas){
+ if(!schemas.length)return '';
+ return ['','TOOLS. You can use these tools:',
+  ...schemas.map(s=>`- ${s.function.name}: ${s.function.description} Arguments: ${JSON.stringify(s.function.parameters.properties)}`),
+  'To use a tool, reply with ONLY one or more lines like this and nothing else:',
+  '<tool>{"name": "web_search", "arguments": {"query": "your search"}}</tool>',
+  'You will get each result back in a <tool_result> block. Use tools as many times as you need, then give your final answer without any <tool> line.'].join('\n');
+}
+export function parseTextTools(content){
+ const calls=[];const re=/<tool>\s*([\s\S]*?)\s*<\/tool>/g;let m,i=0;
+ while((m=re.exec(String(content||'')))){try{const j=JSON.parse(m[1]);if(j&&typeof j.name==='string')calls.push({id:'t'+(i++),type:'function',function:{name:j.name,arguments:JSON.stringify(j.arguments||{})}})}catch{}}
+ return calls;
+}
+
 /** Runs one agent job: think → use tools → think … → answer, within limits. */
 export async function runAgent({brain,chat,tools,system,user,toolNames=[],maxSteps=14,maxSeconds=420,maxUsd=0.5,clock=Date.now}){
  const t0=clock(),usage={prompt_tokens:0,completion_tokens:0},ctx={seen:new Set(),read:new Set()};
- const messages=[{role:'system',content:system},{role:'user',content:user}];
- const schemas=tools.schemas(toolNames);
+ const schemas=tools.schemas(toolNames),textMode=brain.toolMode==='text';
+ const messages=[{role:'system',content:system+(textMode?textToolGuide(schemas):'')},{role:'user',content:user}];
  let calls=0,model=brain.model;
  for(let step=0;step<maxSteps;step++){
   const left=maxSeconds*1000-(clock()-t0);
@@ -63,15 +79,18 @@ export async function runAgent({brain,chat,tools,system,user,toolNames=[],maxSte
   usage.prompt_tokens+=r.usage.prompt_tokens;usage.completion_tokens+=r.usage.completion_tokens;model=r.model||model;
   const spent=costOf(usage,brain.price);
   if(spent!==null&&spent>maxUsd)throw Object.assign(new Error(`Stopped to protect your budget: this run reached ${spent.toFixed(3)} dollars (limit ${maxUsd}).`),{usage,model});
-  const msg=r.message,toolCalls=Array.isArray(msg.tool_calls)?msg.tool_calls:[];
+  const msg=r.message,toolCalls=textMode?(lastChance?[]:parseTextTools(msg.content)):Array.isArray(msg.tool_calls)?msg.tool_calls:[];
   if(!toolCalls.length)return {content:String(msg.content||''),usage,model,cost:costOf(usage,brain.price),seconds:Math.round((clock()-t0)/1000),steps:step+1,tool_calls:calls,seen:[...ctx.seen],read:[...ctx.read]};
-  messages.push({role:'assistant',content:msg.content||null,tool_calls:toolCalls});
+  messages.push(textMode?{role:'assistant',content:String(msg.content||'')}:{role:'assistant',content:msg.content||null,tool_calls:toolCalls});
+  const results=[];
   for(const c of toolCalls.slice(0,6)){
    calls++;let args={};try{args=JSON.parse(c.function?.arguments||'{}')}catch{}
    const out=toolNames.includes(c.function?.name)?await tools.run(c.function.name,args,ctx):`Tool ${c.function?.name} is not allowed for this job.`;
-   messages.push({role:'tool',tool_call_id:c.id,content:clip(out,14_000)});
+   results.push([c,clip(out,14_000)]);
   }
-  for(const c of toolCalls.slice(6))messages.push({role:'tool',tool_call_id:c.id,content:'Skipped: at most 6 tool calls per step.'});
+  for(const c of toolCalls.slice(6))results.push([c,'Skipped: at most 6 tool calls per step.']);
+  if(textMode)messages.push({role:'user',content:results.map(([c,out])=>`<tool_result name="${c.function?.name}">\n${out}\n</tool_result>`).join('\n\n')});
+  else for(const [c,out] of results)messages.push({role:'tool',tool_call_id:c.id,content:out});
  }
  throw Object.assign(new Error('The agent used every step without finishing.'),{usage,model});
 }

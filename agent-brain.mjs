@@ -76,6 +76,11 @@ export function createBrain({env=process.env,fetchImpl=fetch,load,save,clock=Dat
  const studioUrl=()=>String(env.AGENT_AI_URL||PROVIDERS[env.AGENT_AI_PROVIDER]?.url||PROVIDERS.openai.url).replace(/\/$/,'');
  const studioModels=()=>parseModels(env.AGENT_AI_MODELS);
  const studioReady=()=>!!env.AGENT_AI_KEY&&studioModels().length>0;
+ // In-house testing runs on the owner's ChatGPT/Claude subscriptions through the subscription bridge:
+ // no per-use charge (prices 0), counts toward the plan's usage limits. "api" = paid per use (the public launch).
+ const billing=()=>String(env.AGENT_AI_BILLING||'').toLowerCase()==='subscription'?'subscription':'api';
+ // "text": the service has no built-in tool calling (the command-line bridge), so agents use tools through plain text.
+ const toolMode=()=>String(env.AGENT_AI_TOOL_MODE||'').toLowerCase()==='text'?'text':'native';
  // Owner's choice (Nov 2026): the studio provides the AI. Own keys stay off unless AGENT_AI_ALLOW_OWN_KEYS=on.
  const ownAllowed=()=>String(env.AGENT_AI_ALLOW_OWN_KEYS||'').toLowerCase()==='on';
  const monthlyCap=()=>{const v=Number(env.AGENT_AI_MONTHLY_USD);return Number.isFinite(v)&&v>=0?v:10};
@@ -96,7 +101,7 @@ export function createBrain({env=process.env,fetchImpl=fetch,load,save,clock=Dat
    source:s.source,provider:s.provider,model:s.model,url:s.provider==='custom'?s.url:'',
    has_key:!!s.key,key_hint:s.key?'…'+s.key.slice(-4):'',
    price:s.source==='own'&&s.price_in!==null&&s.price_out!==null?{in:s.price_in,out:s.price_out}:null,
-   studio:{available:studioReady(),models:sm,monthly_cap_usd:monthlyCap(),spent_this_month_usd:Math.round(await spent(ws)*10000)/10000},
+   studio:{available:studioReady(),billing:billing(),models:sm,monthly_cap_usd:monthlyCap(),spent_this_month_usd:Math.round(await spent(ws)*10000)/10000},
    own_keys_allowed:ownAllowed(),
    providers:Object.entries(PROVIDERS).map(([id,p])=>({id,label:p.label}))
   };
@@ -141,12 +146,12 @@ export function createBrain({env=process.env,fetchImpl=fetch,load,save,clock=Dat
   const s=await settings(ws);
   if(s.source==='studio'&&studioReady()){
    const m=studioModels().find(x=>x.id===s.model)||studioModels()[0];
-   return {source:'studio',url:studioUrl(),key:env.AGENT_AI_KEY,model:m.id,price:{in:m.in,out:m.out},label:`Studio AI · ${m.id}`};
+   return {source:'studio',url:studioUrl(),key:env.AGENT_AI_KEY,model:m.id,price:{in:m.in,out:m.out},billing:billing(),toolMode:toolMode(),label:`${billing()==='subscription'?'Your subscription':'Studio AI'} · ${m.id}`};
   }
   if(s.source==='own'&&s.key&&s.model&&ownAllowed()){
    const url=s.provider==='custom'?s.url:PROVIDERS[s.provider]?.url;if(!url)return null;
    const price=s.price_in!==null&&s.price_out!==null?{in:s.price_in,out:s.price_out}:null;
-   return {source:'own',url,key:s.key,model:s.model,price,label:`Your own key · ${s.model}`,checkUrl:s.provider==='custom'};
+   return {source:'own',url,key:s.key,model:s.model,price,billing:'api',toolMode:'native',label:`Your own key · ${s.model}`,checkUrl:s.provider==='custom'};
   }
   return null;
  }
@@ -167,7 +172,7 @@ export function createBrain({env=process.env,fetchImpl=fetch,load,save,clock=Dat
  async function chat(brain,{messages,tools,maxTokens=4000,timeoutMs=120_000}){
   if(brain.checkUrl)await assertPublicUrl(brain.url,{resolve});
   const payload={model:brain.model,messages,max_completion_tokens:maxTokens};
-  if(tools?.length){payload.tools=tools;payload.tool_choice='auto'}
+  if(tools?.length&&brain.toolMode!=='text'){payload.tools=tools;payload.tool_choice='auto'}
   for(let attempt=0;;attempt++){
    const r=await fetchImpl(brain.url+'/chat/completions',{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${brain.key}`},body:JSON.stringify(payload),signal:AbortSignal.timeout(timeoutMs)});
    const data=await r.json().catch(()=>({}));
@@ -184,5 +189,5 @@ export function createBrain({env=process.env,fetchImpl=fetch,load,save,clock=Dat
   }
  }
 
- return {describe,update,resolveFor,assertBudget,record,chat,studioReady,monthlyCap,spent};
+ return {describe,update,resolveFor,assertBudget,record,chat,studioReady,monthlyCap,spent,billing};
 }
