@@ -197,7 +197,7 @@ const Dashboard=(()=>{
   return `<section class="hello"><h1>Agents</h1></section>
   <div class="agents-page">${lead(GSNKit.agents).map(([name,role,text],i)=>`<article class="agent-card${name==='Mira'?' lead':''}">${agentAvatar(name,i)}<div><h3>${esc(name)}</h3><small>${esc(role)}</small><p>${esc(text)}</p><p class="act-stat" data-stat="${esc(name)}">Loading activity…</p></div></article>`).join('')}</div>
   <section class="act-log"><div class="sec-head"><h2>What the agents did</h2></div><div id="actLog"><p class="act-empty">Loading…</p></div>
-  <p class="act-note">These are the agents' own records: each one logs its name, the task, the AI model and the time. Nothing here is estimated.</p></section>`;
+  <p class="act-note">These are the agents' own records: each one logs its name, the task, the AI model, the time and, for built-in agents, the tokens and real cost. Nothing here is estimated.</p></section>`;
  }
  // Fills the Agents page from the activity the agents logged themselves.
  async function loadActivity(){
@@ -207,8 +207,8 @@ const Dashboard=(()=>{
    $$('[data-stat]').forEach(n=>{const m=r.summary.find(x=>x.agent===n.dataset.stat);
     if(!m||!m.last_at){n.innerHTML='<b>No activity yet</b>';return}
     const models=Object.entries(m.models).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${esc(k)} ×${v}`).join(', ');
-    n.innerHTML=`<b>${m.done} done</b>${m.failed?` · ${m.failed} failed`:''} · last ${esc(ago(m.last_at))}<br><span>${esc(m.last_task)}${models?' · '+models:''}</span>`});
-   log.innerHTML=r.activity.length?`<table class="act-table"><thead><tr><th>Agent</th><th>Task</th><th>AI model</th><th>Result</th><th>When</th></tr></thead><tbody>${r.activity.map(a=>`<tr><td>${esc(a.agent)}</td><td>${esc(a.task)}${a.detail?`<small>${esc(a.detail)}</small>`:''}</td><td>${esc(a.model||'–')}</td><td><span class="act-pill ${esc(a.status)}">${esc(a.status)}</span></td><td title="${esc(a.created_at)}">${esc(ago(a.created_at))}</td></tr>`).join('')}</tbody></table>`:'<p class="act-empty">No activity yet. When the agents work, each task appears here with the AI model used and the time.</p>';
+    n.innerHTML=`<b>${m.done} done</b>${m.failed?` · ${m.failed} failed`:''}${m.cost_usd?` · ${usd(m.cost_usd)} spent`:''} · last ${esc(ago(m.last_at))}<br><span>${esc(m.last_task)}${models?' · '+models:''}</span>`});
+   log.innerHTML=r.activity.length?`<table class="act-table"><thead><tr><th>Agent</th><th>Task</th><th>AI model</th><th>Cost</th><th>Result</th><th>When</th></tr></thead><tbody>${r.activity.map(a=>`<tr><td>${esc(a.agent)}</td><td>${esc(a.task)}${a.detail?`<small>${esc(a.detail)}</small>`:''}</td><td>${esc(a.model||'–')}${a.seconds!==undefined?`<small>${a.seconds} s${a.tokens?` · ${a.tokens.toLocaleString()} tokens`:''}</small>`:''}</td><td>${typeof a.cost_usd==='number'?usd(a.cost_usd):'–'}</td><td><span class="act-pill ${esc(a.status)}">${esc(a.status)}</span></td><td title="${esc(a.created_at)}">${esc(ago(a.created_at))}</td></tr>`).join('')}</tbody></table>`:'<p class="act-empty">No activity yet. When the agents work, each task appears here with the AI model used and the time.</p>';
   }catch(e){log.innerHTML=`<p class="act-empty">Could not load activity: ${esc(e.message)}</p>`;$$('[data-stat]').forEach(n=>n.textContent='')}
  }
  // Settings: the brand name, handle and voice every new design and every agent's writing starts from.
@@ -227,7 +227,33 @@ const Dashboard=(()=>{
      <label>Text<input id="cfgInk" type="color" value="#f8faff"><button type="button" class="btn-light" data-off="cfgInk">Template's own</button></label></div>
     <label>My colour palette<span class="cfg-pal" id="cfgPal"></span></label><div class="cfg-crow"><input id="cfgPalNew" type="color" value="#1e6bff"><button type="button" class="btn-light" id="cfgPalAdd">Add to palette</button></div></div>
    <div class="cfg-actions"><button class="btn-dark" id="cfgSave" disabled>Save</button><span class="act-note" id="cfgMsg">Loading…</span></div></div>
-   <div class="cfg-preview"><h2>Preview</h2><div class="cfg-page" id="cfgPage"></div><p class="act-note">This is how your brand name appears on a page.</p></div></section>`;
+   <div class="cfg-preview"><h2>Preview</h2><div class="cfg-page" id="cfgPage"></div><p class="act-note">This is how your brand name appears on a page.</p></div></section>
+  <section class="cfg ai-brain"><div class="cfg-form" id="aiBrain"><h2>AI brain for the agents</h2><p class="act-note">Loading…</p></div></section>`;
+ }
+ // Settings → AI brain: which AI the built-in agents think with, what it costs, and this month's allowance.
+ const usd=v=>v===null||v===undefined?'unknown':v===0?'$0':v<0.01?'$'+Number(v.toPrecision(1)):'$'+v.toFixed(2);
+ async function loadBrain(){
+  const host=$('#aiBrain');if(!host)return;
+  let b;try{b=await api('/ai/brain')}catch(e){host.innerHTML=`<h2>AI brain for the agents</h2><p class="act-note">${esc(e.message)}</p>`;return}
+  const sm=b.studio.models,cur=b.source==='studio'?(sm.find(m=>m.id===b.model)||sm[0]):null,pct=b.studio.monthly_cap_usd?Math.min(100,b.studio.spent_this_month_usd/b.studio.monthly_cap_usd*100):0;
+  const perRun=m=>`about ${usd((3500*m.in+2250*m.out)/1e6)} per plain idea run`;
+  host.innerHTML=`<h2>AI brain for the agents</h2>
+   <p class="act-note">The agents in this dashboard think with this AI. It is paid per use, so the price is always shown before anything runs.</p>
+   <p class="ai-now ${b.source==='off'?'off':'on'}">● ${b.source==='studio'&&cur?`Agents are on: Studio AI · ${esc(cur.id)}`:b.source==='own'?`Agents are on: your own key · ${esc(b.model)}`:b.studio.available?'Agents are off for this workspace':'Not set up yet: the owner adds the studio AI on the server (see the setup guide)'}</p>
+   ${b.studio.available?`<label class="ai-opt"><input type="radio" name="aiSrc" value="studio" ${b.source==='studio'?'checked':''}><span><b>Studio AI</b><small>Provided by the studio. Costs are counted against this workspace's monthly allowance.</small></span></label>
+   <label>Model<select id="aiModel">${sm.map(m=>`<option value="${esc(m.id)}" ${cur&&cur.id===m.id?'selected':''}>${esc(m.id)} · $${m.in} in / $${m.out} out per million tokens · ${perRun(m)}</option>`).join('')}</select></label>`:''}
+   ${b.own_keys_allowed?`<label class="ai-opt"><input type="radio" name="aiSrc" value="own" ${b.source==='own'?'checked':''}><span><b>Your own key</b><small>Your provider bills you directly.${b.has_key?` Key saved (${esc(b.key_hint)}).`:''}</small></span></label>
+   <div class="ai-own"><label>Provider<select id="aiProv">${b.providers.map(p=>`<option value="${p.id}" ${b.provider===p.id?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label><label>Address (Other only)<input id="aiUrl" value="${esc(b.url)}" placeholder="https://…/v1"></label><label>Model<input id="aiOwnModel" value="${esc(b.source==='own'?b.model:'')}" placeholder="e.g. gpt-6.1-sol"></label><label>API key<input id="aiKey" type="password" autocomplete="off" placeholder="${b.has_key?'Leave empty to keep the saved key':'Paste your key'}"></label><div class="cfg-crow"><label>$ per million input tokens<input id="aiPin" type="number" min="0" step="0.01" value="${b.price?.in??''}"></label><label>$ per million output tokens<input id="aiPout" type="number" min="0" step="0.01" value="${b.price?.out??''}"></label></div></div>`:''}
+   <label class="ai-opt"><input type="radio" name="aiSrc" value="off" ${b.source==='off'?'checked':''}><span><b>Off</b><small>No AI runs and nothing is charged. Requests wait for an outside agent, if you connect one.</small></span></label>
+   ${b.studio.available?`<div class="ai-allow"><div><b>This month</b> ${usd(b.studio.spent_this_month_usd)} of ${usd(b.studio.monthly_cap_usd)} studio allowance used</div><div class="ai-bar"><i style="width:${pct}%"></i></div><small>Runs stop at the allowance, so the bill can never go over it. It resets on the 1st of each month.</small></div>`:''}
+   <p class="act-note">Research tools on this server: web search ${b.tools.includes('web_search')?'<b>on</b>':'<b>off</b>'} · page reader ${b.tools.includes('web_read')?'<b>on</b>':'<b>off</b>'} (both self-hosted, free).</p>
+   <div class="cfg-actions"><button class="btn-dark" id="aiSave">Save</button><button class="btn-light" id="aiTest">Test the brain</button><span class="act-note" id="aiMsg"></span></div>`;
+  const msg=$('#aiMsg');
+  $('#aiSave').onclick=async()=>{const src=$('input[name=aiSrc]:checked')?.value||'off';const p={source:src};
+   if(src==='studio')p.model=$('#aiModel').value;
+   if(src==='own')Object.assign(p,{provider:$('#aiProv').value,url:$('#aiUrl').value,model:$('#aiOwnModel').value,key:$('#aiKey').value,price_in:$('#aiPin').value,price_out:$('#aiPout').value});
+   try{await api('/ai/brain',{method:'PUT',body:p});toast('AI settings saved.');loadBrain()}catch(e){msg.textContent=e.message}};
+  $('#aiTest').onclick=async()=>{msg.textContent='Asking the AI to reply…';try{const r=await api('/ai/test',{method:'POST',body:{}});msg.textContent=r.ok?`Working: ${r.brain} replied “${r.reply}” in ${r.seconds} s. That test cost ${usd(r.cost_usd)}.`:`Not working: ${r.error}`}catch(e){msg.textContent=e.message}};
  }
  async function loadConfig(){
   const name=$('#cfgName');if(!name)return;
@@ -272,7 +298,7 @@ const Dashboard=(()=>{
   const search=$('#search');if(search&&search.value!==ui.query)search.value=ui.query;
   const grid=$('#tgrid');if(ui.view==='templates'&&grid){Library.hydrate(grid,curPreset().ratio,$('#view'));wireLibrary()}else if(grid){const [rw,rh]=curPreset().ratio.split(' / ').map(Number);grid.style.setProperty('--ar',rw/rh);Library.hydrate(grid,curPreset().ratio)}
   if(ui.view==='designs')drawDesignPreviews();
-  if(ui.view==='settings')loadConfig();
+  if(ui.view==='settings'){loadConfig();loadBrain()}
   if(ui.view==='agents')loadActivity();
   applyWorking();pollJobs();if(ui.view==='dashboard')HeroGlobe.mount($('.hero-globe'));
   if(ui.view==='people')People.mount($('#ppHost'));

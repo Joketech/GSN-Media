@@ -6,6 +6,17 @@ const Ideas=(()=>{
  const q=(s,r=document)=>r.querySelector(s),qa=(s,r=document)=>[...r.querySelectorAll(s)];
  const S={host:null,screen:'home',mode:null,id:null,filter:'all',search:'',requests:[],opts:null,cfg:null,poll:null,tick:null,busy:false};
  const fmt=o=>o?o.source==='measured'?`adds about ${o.seconds} seconds (measured from your recent runs)`:`adds roughly ${o.min}–${o.max} seconds (estimate until enough runs are timed)`:'';
+ /* Money, shown before anyone presses the button (built-in agents only; null when the price is not known). */
+ const dollars=v=>v===0?'$0':v<0.01?'$'+Number(v.toPrecision(1)):'$'+v.toFixed(2);
+ const costPart=k=>{const c=S.opts?.cost?.[k];if(!c)return '';return c.source==='measured'?`about ${c.text}`:`${c.text}`};
+ const costAdd=k=>{const c=S.opts?.cost;if(!c)return '';if(!c.price_known)return ' Cost: billed by your provider.';return ` Adds ${costPart(k)} per run${c[k].source==='measured'?' (measured)':' (estimate)'}.`};
+ function costTotal(f){
+  const c=S.opts?.cost;if(!c)return '';if(!c.price_known)return c.note?' '+c.note:'';
+  const lo=k=>c[k].usd??c[k].min_usd,hi=k=>c[k].usd??c[k].max_usd,keys=['base',...(f.perplexity?['perplexity']:[]),...(f.steroid?['steroid']:[])];
+  const a=keys.reduce((s,k)=>s+lo(k),0),b=keys.reduce((s,k)=>s+hi(k),0);
+  const left=c.allowance?` · ${dollars(Math.max(0,c.allowance.cap_usd-c.allowance.spent_usd))} left of this month's allowance`:'';
+  return ` Estimated cost: ${a===b?'about '+dollars(a):dollars(a)+' to '+dollars(b)} (${c.brain})${left}.`;
+ }
  const stop=()=>{clearInterval(S.poll);clearInterval(S.tick);S.poll=S.tick=null};
  const agentName=()=>S.opts?.agent?.name||'Lyra';
  /* Total wait for the chosen switches: measured seconds where the studio has timed enough runs, otherwise the estimate range. */
@@ -18,7 +29,7 @@ const Ideas=(()=>{
  }
  function statusPill(){
   const a=S.opts?.agent;if(!a)return '';
-  return a.online?`<span class="idea-status on" title="The research agent is checking for new requests.">● ${esc(a.name)} is online</span>`
+  return a.online?`<span class="idea-status on" title="${a.builtin?'Built into the dashboard: '+esc(a.brain):'The research agent is checking for new requests.'}">● ${esc(a.name)} is online${a.builtin?' · built in':''}</span>`
    :`<span class="idea-status off" title="${a.last_seen?'Last seen '+esc(ago(a.last_seen)):'Not seen yet'}">● ${esc(a.name)} is offline. Requests wait here until the research agent is back.</span>`;
  }
 
@@ -38,10 +49,10 @@ const Ideas=(()=>{
 
  /* ---------- switches (shared by compose and refine) ---------- */
  function switches(){return `<div class="idea-switches">
-  <label class="idea-sw"><input type="checkbox" id="swPerp"><span><b>Research with Perplexity</b><small>Looks up live web facts to make your ideas more accurate and current. Useful for fact-heavy topics. Perplexity-style deep search on your own server: 5+ searches, full pages read, facts cross-checked, and every idea shows its sources. <em>${esc(fmt(S.opts?.perplexity))}.</em></small></span></label>
-  <label class="idea-sw"><input type="checkbox" id="swSteroid"><span><b>Steroid mode</b><small>Adds stronger attention-grabbing writing and an extra self-review and rewrite to improve the ideas. <em>${esc(fmt(S.opts?.steroid))}.</em></small></span></label><p class="idea-eta" id="ideaEta" aria-live="polite"></p></div>`}
+  <label class="idea-sw"><input type="checkbox" id="swPerp"><span><b>Research with Perplexity</b><small>Looks up live web facts to make your ideas more accurate and current. Useful for fact-heavy topics. Perplexity-style deep search on your own server: 5+ searches, full pages read, facts cross-checked, and every idea shows its sources. <em>${esc(fmt(S.opts?.perplexity))}.${esc(costAdd('perplexity'))}</em></small></span></label>
+  <label class="idea-sw"><input type="checkbox" id="swSteroid"><span><b>Steroid mode</b><small>Adds stronger attention-grabbing writing and an extra self-review and rewrite to improve the ideas. <em>${esc(fmt(S.opts?.steroid))}.${esc(costAdd('steroid'))}</em></small></span></label><p class="idea-eta" id="ideaEta" aria-live="polite"></p></div>`}
  const flags=()=>({perplexity:!!q('#swPerp')?.checked,steroid:!!q('#swSteroid')?.checked});
- function wireEta(){const el=q('#ideaEta');if(!el)return;const show=()=>{el.textContent=`Estimated wait with these choices: ${eta(flags())}.`};qa('#swPerp,#swSteroid').forEach(x=>x.addEventListener('change',show));show()}
+ function wireEta(){const el=q('#ideaEta');if(!el)return;const show=()=>{el.textContent=`Estimated wait with these choices: ${eta(flags())}.${costTotal(flags())}`};qa('#swPerp,#swSteroid').forEach(x=>x.addEventListener('change',show));show()}
 
  /* ---------- home: the two doors and the board ---------- */
  function drawHome(){

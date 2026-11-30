@@ -29,12 +29,27 @@ services:
       IMAGE_GEN_QUALITY: ${IMAGE_GEN_QUALITY:-low}
       IMAGE_GEN_COST_NOTE: ${IMAGE_GEN_COST_NOTE:-}
       IMAGE_GEN_HOURLY_LIMIT: ${IMAGE_GEN_HOURLY_LIMIT:-40}
+      # Built-in agents (Phase 1): the studio's AI, its price list and limits, and the self-hosted research tools.
+      AGENT_AI_PROVIDER: ${AGENT_AI_PROVIDER:-openai}
+      AGENT_AI_URL: ${AGENT_AI_URL:-}
+      AGENT_AI_KEY: ${AGENT_AI_KEY:-}
+      AGENT_AI_MODELS: ${AGENT_AI_MODELS:-}
+      AGENT_AI_MONTHLY_USD: ${AGENT_AI_MONTHLY_USD:-10}
+      AGENT_AI_ALLOW_OWN_KEYS: ${AGENT_AI_ALLOW_OWN_KEYS:-off}
+      AGENT_CONCURRENCY: ${AGENT_CONCURRENCY:-2}
+      AGENT_MAX_USD_PER_RUN: ${AGENT_MAX_USD_PER_RUN:-0.5}
+      AGENT_MAX_SECONDS: ${AGENT_MAX_SECONDS:-420}
+      AGENT_SEARCH_URL: ${AGENT_SEARCH_URL:-}
+      AGENT_READ_URL: ${AGENT_READ_URL:-}
       GSN_AGENT_TOKEN: ${GSN_AGENT_TOKEN:-}
       GSN_REQUIRE_KEY: ${GSN_REQUIRE_KEY:-}
       POSTIZ_API_URL: ${POSTIZ_API_URL:-}
       POSTIZ_API_KEY: ${POSTIZ_API_KEY:-}
       POSTIZ_HOURLY_LIMIT: ${POSTIZ_HOURLY_LIMIT:-}
       GSN_DATA_DIR: /data
+    # Lets the app reach SearXNG and Firecrawl running on the same server (host.docker.internal = this server).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - app-data:/data
     read_only: true

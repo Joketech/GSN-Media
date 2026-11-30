@@ -47,7 +47,10 @@ export function ideaInstructions(r){
  return lines.filter(Boolean).join('\n');
 }
 
-export function createIdeas({list,load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink}){
+/* builtin: the dashboard's own agent (agent-engine.mjs). When it is on for a workspace, new requests go straight to it
+   and the Ideas tab shows the cost of a run; Hermes (or any outside agent) can still answer through the same API. */
+export function createIdeas({list,load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink,builtin:startBuiltin=null}){
+ let builtin=startBuiltin;
  const iso=()=>new Date(clock()).toISOString();
  const publicIdea=({id,title,angle,hook,why_it_works,format,sources,review_note,status,design_id,updated_at})=>({id,title,angle,hook,why_it_works,format,sources:sources||[],review_note:review_note||'',status,design_id:design_id||null,updated_at:updated_at||null});
  const publicReq=r=>({id:r.id,mode:r.mode,prompt:r.prompt,parent_id:r.parent_id||null,feedback:r.feedback||'',perplexity:!!r.perplexity,steroid:!!r.steroid,status:r.status,agent:r.agent,model:r.model||'',searched:!!r.searched,error:r.error||'',brand:r.brand,created_at:r.created_at,started_at:r.started_at||null,completed_at:r.completed_at||null,ideas:(r.ideas||[]).map(publicIdea)});
@@ -65,11 +68,38 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
   const out={};
   for(const k of ['perplexity','steroid']){const m=measured(k);out[k]=m!==null?{seconds:m,source:'measured',samples:done.filter(r=>r[k]).length}:{min:DEFAULT_EXTRA[k].min,max:DEFAULT_EXTRA[k].max,source:'estimate'};}
   out.base=plain.length>=MIN_SAMPLES?{seconds:Math.max(1,Math.round(avg(plain))),source:'measured',samples:plain.length}:{...DEFAULT_BASE,source:'estimate'};
-  const seen=lastPoll.get(ws)||0;
-  out.agent={name:IDEA_AGENT,online:!!seen&&clock()-seen<ONLINE_MS,last_seen:seen?new Date(seen).toISOString():null};
+  const seen=lastPoll.get(ws)||0,own=builtin?await builtin.status(ws).catch(()=>null):null;
+  out.agent={name:IDEA_AGENT,online:!!own?.on||(!!seen&&clock()-seen<ONLINE_MS),last_seen:own?.on?iso():seen?new Date(seen).toISOString():null,builtin:!!own?.on,brain:own?.label||''};
+  // What a run costs, from the brain's price list and real runs. null when the price is not known.
+  out.cost=own?.on?await builtin.costs(ws,done):null;
   return out;
  }
- const logActivity=(ws,task,status,model,detail,actor)=>{const id=randomUUID();return save(id,{record_type:'activity',id,workspace_id:ws,agent:IDEA_AGENT,task,model:model||'',status,detail:detail||'',by:actor,created_at:iso()}).catch(()=>{});};
+ const logActivity=(ws,task,status,model,detail,actor,extra={})=>{const id=randomUUID();return save(id,{record_type:'activity',id,workspace_id:ws,agent:IDEA_AGENT,task,model:model||'',status,detail:detail||'',by:actor,created_at:iso(),...extra}).catch(()=>{});};
+
+ /** Takes a waiting request for work. Shared by the built-in agent and outside agents. */
+ async function claim(id,ws,actor){
+  const r=await serial(async()=>{const x=await readReq(id,ws);if(x.status!=='pending')throw new InputError('That request is already '+x.status+'.',409);x.status='working';x.started_at=iso();await save(id,x);return x;});
+  await logActivity(ws,`Researching ideas: ${r.mode==='own'?r.prompt.slice(0,120):'brand ideas'}`,'started','',`${r.perplexity?'Deep research on. ':''}${r.steroid?'Steroid mode on.':''}`.trim(),actor);
+  return r;
+ }
+ /** Stores the agent's answer after checking every field. meta = {seconds, tokens, cost_usd, brain} for the activity log. */
+ async function finish(id,ws,b,actor,meta={}){
+  const r=await serial(async()=>{
+   const x=await readReq(id,ws);if(x.status!=='working'&&x.status!=='pending')throw new InputError('That request is already '+x.status+'.',409);
+   if(b.status==='failed'){x.status='failed';x.error=text(b.error??'The agent could not finish.','error',500);x.completed_at=iso();if(meta.cost_usd!==undefined)x.cost_usd=meta.cost_usd;await save(id,x);return x;}
+   if(!Array.isArray(b.ideas)||b.ideas.length<1||b.ideas.length>5)throw new InputError('Send 1 to 5 ideas.');
+   if(x.perplexity&&b.searched!==false&&!b.ideas.some(i=>Array.isArray(i.sources)&&i.sources.length))throw new InputError('Research with Perplexity was on, so every run needs sources. Send the pages you used, or send searched:false if the search failed.');
+   const now=iso();
+   x.ideas=b.ideas.map((i,n)=>({id:String(n),title:text(i.title,'title',120),angle:text(i.angle,'angle',500),hook:text(i.hook,'hook',240),why_it_works:text(i.why_it_works??'','why_it_works',500,false),format:text(i.format??'','format',60,false),review_note:text(i.review_note??'','review_note',300,false),
+    sources:(Array.isArray(i.sources)?i.sources:[]).slice(0,6).map(s=>{if(!/^https?:\/\/[^\s]+$/i.test(String(s?.url||'')))throw new InputError('Every source needs a real http(s) url.');return {title:text(s.title||s.url,'source title',200),url:String(s.url).slice(0,500)};}),status:'new',updated_at:now}));
+   x.model=b.model===undefined?'':text(b.model,'model',80,false);x.searched=b.searched!==false&&!!x.perplexity&&x.ideas.some(i=>i.sources.length);x.status='done';x.completed_at=now;
+   if(meta.cost_usd!==undefined)x.cost_usd=meta.cost_usd;
+   await save(id,x);return x;});
+  const extra={};for(const k of ['seconds','tokens','cost_usd','brain'])if(meta[k]!==undefined&&meta[k]!==null)extra[k]=meta[k];
+  if(r.status==='failed')await logActivity(ws,'Idea research failed','failed',r.model||meta.model,r.error,actor,extra);
+  else await logActivity(ws,`Wrote ${r.ideas.length} ideas${r.searched?' with live research':''}${r.steroid?' in steroid mode':''}`,'done',r.model,'',actor,extra);
+  return r;
+ }
 
  async function handle(req,res,url,ctx){
   const p=url.pathname;if(!p.startsWith('/api/v1/ideas'))return false;
@@ -97,6 +127,7 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
     if(open>=5)throw new InputError('Five requests are already waiting for the research agent. Wait for one to finish.',429);
     const r={record_type:'idea_request',id:randomUUID(),workspace_id:ws,mode,prompt,parent_id:parent?parent.id:null,feedback,previous,perplexity:b.perplexity===true,steroid:b.steroid===true,status:'pending',agent:IDEA_AGENT,brand,ideas:[],created_at:iso(),created_by:ctx.actor||ctx.who};
     await save(r.id,r);return r;});
+   if(builtin)builtin.submit(rec).catch(()=>{});
    json(res,201,publicReq(rec));return true;}
   const m=p.match(/^\/api\/v1\/ideas\/requests\/([a-f0-9-]{36})(?:\/(claim|result|ideas\/(\d))?)?$/);
   if(m){
@@ -105,23 +136,12 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
    if(!act&&req.method==='DELETE'){if(!human)throw new InputError('Only a creator can remove requests.',403);await serial(async()=>{const x=await readReq(id,ws);if(x.status==='working')throw new InputError('The research agent is already working on this one. Wait for it to finish, then reject the ideas you do not want.',409);await unlink(file(id));});json(res,200,{ok:true});return true;}
    if(act==='claim'&&req.method==='POST'){
     if(human)throw new InputError('Only the research agent claims requests.',403);
-    const r=await serial(async()=>{const x=await readReq(id,ws);if(x.status!=='pending')throw new InputError('That request is already '+x.status+'.',409);x.status='working';x.started_at=iso();await save(id,x);return x;});
-    await logActivity(ws,`Researching ideas: ${r.mode==='own'?r.prompt.slice(0,120):'brand ideas'}`,'started','',`${r.perplexity?'Perplexity on. ':''}${r.steroid?'Steroid mode on.':''}`.trim(),ctx.actor||ctx.who);
+    const r=await claim(id,ws,ctx.actor||ctx.who);
     json(res,200,forAgent(r));return true;}
    if(act==='result'&&req.method==='POST'){
     if(human)throw new InputError('Only the research agent sends results.',403);
     const b=await body(req);
-    const r=await serial(async()=>{
-     const x=await readReq(id,ws);if(x.status!=='working'&&x.status!=='pending')throw new InputError('That request is already '+x.status+'.',409);
-     if(b.status==='failed'){x.status='failed';x.error=text(b.error??'The agent could not finish.','error',500);x.completed_at=iso();await save(id,x);return x;}
-     if(!Array.isArray(b.ideas)||b.ideas.length<1||b.ideas.length>5)throw new InputError('Send 1 to 5 ideas.');
-     if(x.perplexity&&b.searched!==false&&!b.ideas.some(i=>Array.isArray(i.sources)&&i.sources.length))throw new InputError('Research with Perplexity was on, so every run needs sources. Send the pages you used, or send searched:false if the search failed.');
-     const now=iso();
-     x.ideas=b.ideas.map((i,n)=>({id:String(n),title:text(i.title,'title',120),angle:text(i.angle,'angle',500),hook:text(i.hook,'hook',240),why_it_works:text(i.why_it_works??'','why_it_works',500,false),format:text(i.format??'','format',60,false),review_note:text(i.review_note??'','review_note',300,false),
-      sources:(Array.isArray(i.sources)?i.sources:[]).slice(0,6).map(s=>{if(!/^https?:\/\/[^\s]+$/i.test(String(s?.url||'')))throw new InputError('Every source needs a real http(s) url.');return {title:text(s.title||s.url,'source title',200),url:String(s.url).slice(0,500)};}),status:'new',updated_at:now}));
-     x.model=b.model===undefined?'':text(b.model,'model',80,false);x.searched=b.searched!==false&&!!x.perplexity&&x.ideas.some(i=>i.sources.length);x.status='done';x.completed_at=now;await save(id,x);return x;});
-    if(r.status==='failed')await logActivity(ws,'Idea research failed','failed',r.model,r.error,ctx.actor||ctx.who);
-    else await logActivity(ws,`Wrote ${r.ideas.length} ideas${r.perplexity?' with live research':''}${r.steroid?' in steroid mode':''}`,'done',r.model,'',ctx.actor||ctx.who);
+    const r=await finish(id,ws,b,ctx.actor||ctx.who);
     json(res,200,publicReq(r));return true;}
    if(act==='idea'&&req.method==='PATCH'){
     if(!human)throw new InputError('Only a creator can mark ideas.',403);
@@ -131,5 +151,5 @@ export function createIdeas({list,load,save,serial,inWs,InputError,text,json,bod
   }
   return false;
  }
- return {handle,options};
+ return {handle,options,claim,finish,setBuiltin:b=>{builtin=b},forAgent,publicReq,list:async ws=>(await list('idea_request')).filter(r=>inWs(r,ws))};
 }
