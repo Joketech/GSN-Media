@@ -1,7 +1,7 @@
 'use strict';
 /* GSN design editor. Canva's workflow (pages strip, click to select, drag/resize/rotate, contextual toolbar, tools that
    slide out only when asked for), applied to GSN's own templates. Every change is saved to the server with a revision,
-   so a person and a Hermes agent can work on the same design. */
+   so a person and an agent can work on the same design. */
 const Editor=(()=>{
  const {$,$$,esc,icon,api,toast,state:app,preset,platformIcon}=App;
  const COPY={title:'Headline',body:'Write-up',kicker:'Label',brandText:'Brand line',footerText:'Footer'};

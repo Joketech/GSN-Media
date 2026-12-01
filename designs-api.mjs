@@ -1,4 +1,4 @@
-// Validation for server-stored designs (editable social media packs). Humans (the browser editor) and Hermes agents
+// Validation for server-stored designs (editable social media packs). Humans (the browser editor) and the built-in agents
 // share this one document format, so everything is checked here before it is saved.
 import { findPreset, ratioOf } from './platforms.mjs';
 

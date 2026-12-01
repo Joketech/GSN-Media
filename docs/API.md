@@ -1,10 +1,10 @@
 # GSN v1 API contract
 
-Base: `http://127.0.0.1:4188/api/v1` on the Contabo host. Authenticate with `Authorization: Bearer $GSN_AGENT_TOKEN`. The bundled client reads the key without printing it. Only the browser session endpoint accepts credentials as JSON and sets an HttpOnly SameSite=Strict cookie.
+Base: `http://127.0.0.1:4188/api/v1` on the Contabo host. Authenticate with `Authorization: Bearer $GSN_AGENT_TOKEN`. Only the browser session endpoint accepts credentials as JSON and sets an HttpOnly SameSite=Strict cookie.
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET | `/health` | Live voice/visual worker status |
+| GET | `/health` | Live voice and cutout worker status |
 | GET | `/templates` | 200 zero-based template IDs, names, `pages` (capacity, 5 to 10) and the `layouts` of each page. `?pages=N` returns only templates that can carry N pages of wording. |
 | GET | `/templates/{id}` | 200 the template's starter pages and the layout guide |
 | GET | `/layouts` | 200 what each designed layout expects in its body text |
@@ -18,7 +18,7 @@ Base: `http://127.0.0.1:4188/api/v1` on the Contabo host. Authenticate with `Aut
 
 Creation returns 202 with a recorded job even when its worker rejects it: inspect `state` and `message`. States: submitting, queued, starting, loading_model, running, complete, failed, interrupted. `connection_error` means the service could not be reached; it is not a successful generation. Output fields include `asset_url`, `output` (html/mp4/wav), and `review`. The studio polls active jobs every 10 seconds, copies completed results into its persistent volume, and keeps voice samples out of job history. A worker lost before collection can interrupt a job. In-flight submissions at app restart are marked interrupted rather than silently retried.
 
-All create payloads accept `title` (120 chars), `agent` (80 chars), `project` (120 chars). Use truthful specialist names. Stable keys are 1–160 letters/digits or `_ . : -`. Identical content+key returns the existing job; changed content+key returns 409. A new key requests new work, potentially incurring GPU costs.
+All create payloads accept `title` (120 chars), `agent` (80 chars), `project` (120 chars). Use truthful specialist names. Stable keys are 1–160 letters/digits or `_ . : -`. Identical content+key returns the existing job; changed content+key returns 409. A new key requests new work, potentially incurring costs.
 
 ## Saved voice and narration
 
@@ -87,7 +87,7 @@ Every slot fills its frame completely (the picture is cropped to the frame's sha
 
 When the owner turns on accounts (Team page), the studio is split into workspaces. Each workspace has its own designs, voices, jobs, review queue, Postiz account, live switches and agent keys, so one person's or team's work is never visible to another.
 
-- A manager creates an agent key per agent on the Team page (or `POST /accounts/workspaces/{id}/tokens {"name":"Hermes"}` from a signed-in manager session). The key starts with `gsn_`, is shown once, and is sent as `Authorization: Bearer gsn_...`.
+- A manager creates an agent key per agent on the Team page (or `POST /accounts/workspaces/{id}/tokens {"name":"Mira"}` from a signed-in manager session). The key starts with `gsn_`, is shown once, and is sent as `Authorization: Bearer gsn_...`.
 - A key is bound to one workspace. Everything it creates and reads (designs, batches, posts, voices, jobs) is inside that workspace. It cannot read other workspaces or the accounts endpoints (401).
 - Agents prepare; they never approve, post now, retry, or change live/paused/platform switches. Editors (people) have the same limits; only managers approve.
 - The original shared `GSN_AGENT_TOKEN` keeps working and reaches the Main workspace only.

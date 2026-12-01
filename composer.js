@@ -1,6 +1,6 @@
 'use strict';
 /* Turns an idea into a ready-to-edit pack: picks the best-fitting template and writes a Hook, write-up pages and a CTA.
-   If the person has no idea, it proposes one. It writes first drafts offline; Hermes agents can refine them later,
+   If the person has no idea, it proposes one. It writes first drafts offline; the built-in agents can refine them later,
    because the original idea is saved with the design as its brief. */
 const Composer=(()=>{
  const STOP=new Set('the and for with that this from your you are our about into have has will can how what why when who not but all any more most just like make made get new need want create post posts social media pack idea ideas'.split(' '));

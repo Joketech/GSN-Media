@@ -77,7 +77,7 @@ test('agent keys belong to one workspace and are shown once',async()=>{
  const t=await setup();try{
   const admin=t.person();await admin.call('/accounts/setup','POST',{username:'admin',password:'correct horse battery'});
   const acme=(await (await admin.call('/accounts/workspaces','POST',{name:'Acme'})).json()).workspace.id;
-  const k=await (await admin.call(`/accounts/workspaces/${acme}/tokens`,'POST',{name:'Hermes'})).json();assert.match(k.token,/^gsn_/);
+  const k=await (await admin.call(`/accounts/workspaces/${acme}/tokens`,'POST',{name:'Mira'})).json();assert.match(k.token,/^gsn_/);
   const made=await t.key('/schedule/batches','POST',{title:'x',items:[item()]},k.token);assert.equal(made.status,201);
   assert.equal((await (await admin.call('/schedule/posts')).json()).posts.length,0);
   assert.equal((await t.key('/schedule/posts','GET',undefined,k.token).then(r=>r.json())).posts.length,1);

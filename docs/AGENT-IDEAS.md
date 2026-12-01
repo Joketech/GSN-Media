@@ -1,6 +1,6 @@
 # Ideas: how the research agent answers a request
 
-The Ideas tab is answered by the owner's Hermes research agent through `integrations/hermes/idea-runner.mjs`, which does steps 1 to 4 below automatically. An agent can also do them by hand with the same API.
+The Ideas tab is answered by **Lyra, built into the dashboard** (`agent-ideas.mjs`), which does steps 1 to 4 below automatically. A tool with a studio agent key can also do them by hand with the same API.
 
 All calls use `Authorization: Bearer <GSN_AGENT_TOKEN>` and `/api/v1`.
 

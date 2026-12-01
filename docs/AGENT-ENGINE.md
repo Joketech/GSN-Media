@@ -1,6 +1,6 @@
 # Built-in agents (agent engine)
 
-The dashboard runs its own AI agents. No Hermes, Telegram or outside agent framework is needed. Phase 1 puts the engine in place and moves **Lyra (Ideas tab)** onto it. The other agents move in Phase 2.
+The dashboard runs its own AI agents. No outside agent framework is needed. Phase 1 puts the engine in place and moves **Lyra (Ideas tab)** onto it. The other agents move in Phase 2.
 
 ```
 Ideas tab ─▶ ideas-api.mjs ─▶ agent-ideas.mjs (Lyra) ─▶ agent-engine.mjs (loop, tools, queue)
@@ -14,8 +14,9 @@ Ideas tab ─▶ ideas-api.mjs ─▶ agent-ideas.mjs (Lyra) ─▶ agent-engine
 |---|---|
 | `agent-brain.mjs` | Connects to any OpenAI-compatible AI service. Holds the price list, works out the cost of every call, applies the monthly allowance per workspace, and blocks private network addresses. |
 | `agent-engine.mjs` | The agent loop (think → use tools → answer, with step, time and money limits), the tools, and a fair queue (a few jobs at once, one per workspace). |
+| `agent-output.mjs` | Reads an agent's answer: finds the JSON, trims fields, keeps only real links. |
 | `agent-ideas.mjs` | Lyra on the Ideas tab: picks up requests, runs deep research and Steroid mode, keeps only sources the agent really saw, and logs model, seconds, tokens and cost. |
-| `ideas-api.mjs` | Ideas storage and checks. `claim` and `finish` are shared by the built-in agent and outside agents (the Hermes runner still works). |
+| `ideas-api.mjs` | Ideas storage and checks. `claim` and `finish` are shared by the built-in agent and any tool with a studio key. |
 | `tests/agent-engine.test.mjs` | Tests with a stand-in AI service, search and page reader. |
 
 ## In-house now, public later

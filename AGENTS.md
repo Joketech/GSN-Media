@@ -1,6 +1,6 @@
 # GSN Media: instructions for agents working on this project
 
-Preserve your own identity (SOUL.md), your owner's approval rules, your memory and your privacy boundaries. These instructions only add project context.
+Keep your owner's approval rules and privacy boundaries. These instructions only add project context.
 
 Before doing any work here, read `docs/agent-briefing.md` completely. It holds your role, scope, permitted actions, approval gates, protected files and the format for reporting results.
 

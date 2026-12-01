@@ -16,7 +16,7 @@ const ONLINE_MS=90_000;
 const MIN_SAMPLES=3;
 
 /** "Research with Perplexity" switch: Perplexity-style deep research on the studio's own server (no paid search API).
- *  web_search goes to the self-hosted SearXNG, web_extract to the self-hosted Firecrawl; both are configured in Hermes. */
+ *  web_search goes to the self-hosted SearXNG, web_extract to the self-hosted Firecrawl; both are set in the studio's .env (AGENT_SEARCH_URL, AGENT_READ_URL). */
 export const DEEP_RESEARCH=[
  'DEEP WEB RESEARCH is ON (Perplexity-style, using your own web_search and web_extract tools; never a paid search API). Before writing anything:',
  '1. Run at least 5 different web_search queries covering: the latest news and trends on this topic (this month first), real numbers and studies, the questions and complaints the audience is posting, what other creators and brands already publish on it, and expert or official sources.',
@@ -48,7 +48,7 @@ export function ideaInstructions(r){
 }
 
 /* builtin: the dashboard's own agent (agent-engine.mjs). When it is on for a workspace, new requests go straight to it
-   and the Ideas tab shows the cost of a run; Hermes (or any outside agent) can still answer through the same API. */
+   and the Ideas tab shows the cost of a run. An agent with a studio key can also answer through the same API. */
 export function createIdeas({list,load,save,serial,inWs,InputError,text,json,body,clock,getConfig,file,unlink,builtin:startBuiltin=null}){
  let builtin=startBuiltin;
  const iso=()=>new Date(clock()).toISOString();

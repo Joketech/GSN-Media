@@ -1,4 +1,4 @@
-// Shared by the browser editor and the Hermes campaign-plan API.
+// Shared by the browser editor and the agents' campaign-plan API.
 export const ROLES = ['background', 'person', 'product', 'packaging', 'text'];
 const IDS = /^[a-z][a-z0-9-]{0,63}$/;
 const HEX = /^#[0-9a-f]{6}$/i;

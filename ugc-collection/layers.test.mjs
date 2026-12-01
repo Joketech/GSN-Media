@@ -65,7 +65,7 @@ test('all three approved campaigns have independently addressable image and text
   for(const id of [0,8,10]){const d=createDocument(rows[id],images);assert.equal(d.layers.filter(l=>l.kind==='image').length,4);for(const role of ['person','product','packaging','background'])assert.equal(d.layers.find(l=>l.id===role).role,role);assert.equal(d.layers.find(l=>l.id==='hook').text,rows[id].hook)}
 });
 async function queueFixture(t){const directory=await mkdtemp(join(process.cwd(),'.gsn-test-ugc-queue-'));assert.ok(resolve(directory).startsWith(resolve(process.cwd())+sep));t.after(()=>rm(directory,{recursive:true,force:true}));let now=1000;return {queue:createCampaignQueue({directory,token:'test-agent-token',clock:()=>now}),advance:()=>{now+=16*60*1000}}}
-test('Hermes queue requires authentication, claims once, and stores a validated plan',async t=>{
+test('Agent queue requires authentication, claims once, and stores a validated plan',async t=>{
   const {queue}=await queueFixture(t),job=await queue.enqueue({templateId:0,brief:'Change the hook only.',document:starter()});
   await assert.rejects(queue.claim(undefined),/authentication/);
   const [one,two]=await Promise.all([queue.claim('Bearer test-agent-token',{agent:'Mira'}),queue.claim('Bearer test-agent-token',{agent:'Mira'})]);
