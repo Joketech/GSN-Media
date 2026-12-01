@@ -38,7 +38,7 @@ const Dashboard=(()=>{
    working=new Set(jobs.filter(j=>!['complete','failed','error','cancelled','rejected'].includes(j.state)&&now-Date.parse(j.updated_at||j.created_at||0)<15*60e3).map(j=>String(j.agent||'').toLowerCase()));applyWorking()}catch{}
   pollTimer=setTimeout(pollJobs,6000);
  }
- const navItems=[['dashboard','home','Home'],['ideas','ideas','Ideas'],['magic','wand','Magic stick'],['templates','templates','Templates'],['ugc','templates','UGC'],['designs','designs','My designs'],['schedule','calendar','Schedule'],['agents','agents','Agents'],['people','users','People'],['team','team','Team'],['settings','brand','Settings']];
+ const navItems=[['dashboard','home','Home'],['ideas','ideas','Ideas'],['magic','wand','Magic stick'],['templates','templates','Templates'],['designs','designs','My designs'],['schedule','calendar','Schedule'],['agents','agents','Agents'],['people','users','People'],['team','team','Team'],['settings','brand','Settings']];
  const titles={dashboard:'Dashboard',ideas:'Ideas',magic:'Magic stick',templates:'Templates',ugc:'UGC collection',designs:'My designs',agents:'Agents',schedule:'Schedule',people:'People',team:'Team',settings:'Settings'};
  const statusText={draft:'Draft',review:'In review',approved:'Approved'};
 
@@ -160,7 +160,7 @@ const Dashboard=(()=>{
   <section class="tpass"><div class="sec-head"><h2>Templates</h2><a href="#templates">See more ${icon('chevronRight')}</a></div>
    ${note?`<p class="hint">${esc(note)}</p>`:''}${list.length?`<div class="marquee" id="tgrid" aria-label="Templates, scrolling"><div class="marquee-track" style="--n:${list.length}">${[...list,...list].map(t=>Library.cardHtml(t,p)).join('')}</div></div>`:'<p class="empty">No templates match. Clear the search or filters.</p>'}</section></div>`;
  }
- function ugcHtml(){return '<section class="hello"><h1>UGC collection</h1></section><iframe class="ugc-frame" src="/ugc/?embed=1" title="UGC collection, 200 single-page designs" loading="lazy"></iframe>'}
+ function ugcHtml(){return '<section class="hello"><a class="linklike" href="#templates">← Templates</a><h1>UGC collection</h1></section><iframe class="ugc-frame" src="/ugc/?embed=1" title="UGC collection, 200 single-page designs" loading="lazy"></iframe>'}
  const PAGE=24;
  function libraryHtml(){
   const all=Library.filter({query:ui.query,format:ui.format,style:ui.style}),list=all.slice(0,Math.max(ui.shown,PAGE)),p=curPreset(),gone=Library.hiddenCount();
@@ -244,7 +244,7 @@ const Dashboard=(()=>{
    <label>Model<select id="aiModel">${sm.map(m=>`<option value="${esc(m.id)}" ${cur&&cur.id===m.id?'selected':''}>${esc(m.id)} · ${sub?'included in your subscription, no per-use charge':`$${m.in} in / $${m.out} out per million tokens · ${perRun(m)}`}</option>`).join('')}</select></label>`:''}
    ${b.own_keys_allowed?`<label class="ai-opt"><input type="radio" name="aiSrc" value="own" ${b.source==='own'?'checked':''}><span><b>Your own key</b><small>Your provider bills you directly.${b.has_key?` Key saved (${esc(b.key_hint)}).`:''}</small></span></label>
    <div class="ai-own"><label>Provider<select id="aiProv">${b.providers.map(p=>`<option value="${p.id}" ${b.provider===p.id?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label><label>Address (Other only)<input id="aiUrl" value="${esc(b.url)}" placeholder="https://…/v1"></label><label>Model<input id="aiOwnModel" value="${esc(b.source==='own'?b.model:'')}" placeholder="e.g. gpt-6.1-sol"></label><label>API key<input id="aiKey" type="password" autocomplete="off" placeholder="${b.has_key?'Leave empty to keep the saved key':'Paste your key'}"></label><div class="cfg-crow"><label>$ per million input tokens<input id="aiPin" type="number" min="0" step="0.01" value="${b.price?.in??''}"></label><label>$ per million output tokens<input id="aiPout" type="number" min="0" step="0.01" value="${b.price?.out??''}"></label></div></div>`:''}
-   <label class="ai-opt"><input type="radio" name="aiSrc" value="off" ${b.source==='off'?'checked':''}><span><b>Off</b><small>No AI runs and nothing is charged. Requests wait for an outside agent, if you connect one.</small></span></label>
+   <label class="ai-opt"><input type="radio" name="aiSrc" value="off" ${b.source==='off'?'checked':''}><span><b>Off</b><small>No AI runs and nothing is charged. Requests wait until you switch the agents back on.</small></span></label>
    ${b.studio.available&&!sub?`<div class="ai-allow"><div><b>This month</b> ${usd(b.studio.spent_this_month_usd)} of ${usd(b.studio.monthly_cap_usd)} studio allowance used</div><div class="ai-bar"><i style="width:${pct}%"></i></div><small>Runs stop at the allowance, so the bill can never go over it. It resets on the 1st of each month.</small></div>`:''}
    <p class="act-note">Research tools on this server: web search ${b.tools.includes('web_search')?'<b>on</b>':'<b>off</b>'} · page reader ${b.tools.includes('web_read')?'<b>on</b>':'<b>off</b>'} (both self-hosted, free).</p>
    <div class="cfg-actions"><button class="btn-dark" id="aiSave">Save</button><button class="btn-light" id="aiTest">Test the brain</button><span class="act-note" id="aiMsg"></span></div>`;
@@ -292,7 +292,7 @@ const Dashboard=(()=>{
   const view=$('#view');
   view.innerHTML=ui.view==='templates'?libraryHtml():ui.view==='designs'?designsHtml():ui.view==='agents'?agentsHtml():ui.view==='schedule'?Schedule.html(ui.schedTab||'Calendar'):ui.view==='team'?Team.html():ui.view==='settings'?configHtml():ui.view==='people'?People.html():ui.view==='ideas'?Ideas.html():ui.view==='magic'?Magic.html():ui.view==='ugc'?ugcHtml():dashboardHtml();
   $('#osPath').textContent='/'+ui.view;
-  $$('.rail [data-nav]').forEach(b=>b.classList.toggle('on',b.dataset.nav===ui.view));
+  $$('.rail [data-nav]').forEach(b=>b.classList.toggle('on',b.dataset.nav===(ui.view==='ugc'?'templates':ui.view)));
   document.title=`GSN Media · ${titles[ui.view]}`;
   drawTabs();refreshBell();const water=$('#stage .water');if(water)Water.start(water,{light:true,glass:true,sparse:false});
   const search=$('#search');if(search&&search.value!==ui.query)search.value=ui.query;

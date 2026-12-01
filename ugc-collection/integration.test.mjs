@@ -54,7 +54,7 @@ test('production campaign requests use the studio authentication and authenticat
  }finally{api.close();await new Promise(r=>server.close(r));await rm(directory,{recursive:true,force:true})}
 });
 
-test('workspace-issued Hermes keys claim only their workspace campaign queue',async()=>{
+test('workspace-issued agent keys claim only their workspace campaign queue',async()=>{
  const directory=await mkdtemp(path.join(process.cwd(),'.gsn-test-ugc-')),api=createV1({dataDir:directory,token:'legacy-test-key',openUi:true});
  const server=http.createServer((req,res)=>api.handle(req,res,new URL(req.url,'http://localhost')));
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}/api/v1`;let cookie='';
@@ -62,7 +62,7 @@ test('workspace-issued Hermes keys claim only their workspace campaign queue',as
  try{
   assert.equal((await call('/accounts/setup',{username:'testadmin',password:'only a temporary test password'})).status,201);
   const ws=(await (await call('/accounts/workspaces',{name:'UGC workspace'})).json()).workspace.id;
-  const key=(await (await call(`/accounts/workspaces/${ws}/tokens`,{name:'Hermes UGC test'})).json()).token;
+  const key=(await (await call(`/accounts/workspaces/${ws}/tokens`,{name:'Agent UGC test'})).json()).token;
   const rows=JSON.parse(await readFile(new URL('manifest.json',import.meta.url),'utf8')),image='data:image/png;base64,AAAA';
   const document=createDocument(rows[0],{background:'layered-assets/000-background.png',person:image,product:image,packaging:image}),input={templateId:0,brief:'Change the headline only',document};
   const main=(await (await call('/ugc/briefs',input)).json()),other=(await (await call('/ugc/briefs',input,{'X-GSN-Workspace':ws})).json());

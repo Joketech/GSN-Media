@@ -2,9 +2,9 @@
 
 ## Architecture
 
-`HTTPS owner gateway → Node dashboard/API → private CPU voice worker / optional CUDA visual worker`
+`Node dashboard/API (built-in agents) → private CPU workers (voice, background removal)`
 
-The CPU host runs the application, queue endpoints, and optional voice generation. The visual worker can run on a separate private GPU host. Model weights and output/job records use named Docker volumes.
+One CPU server runs the dashboard, the built-in agents, background removal and optional voice generation. Model weights and output/job records use named Docker volumes. The agents' AI and research tools are set up in [docs/AGENT-ENGINE.md](docs/AGENT-ENGINE.md).
 
 ## Local smoke test
 
@@ -18,7 +18,7 @@ Open `http://localhost:4188`, then **AI creation → Refresh workers**. An offli
 
 ## Server deployment
 
-For v1, read [integrations/hermes/README.md](integrations/hermes/README.md) first. Run `bash deploy/setup-v1.sh` before starting the app. It creates the `GSN_AGENT_TOKEN` access key without displaying it and preserves existing settings. The loopback/SSH-tunnel setup needs no public proxy. The steps below also cover optional future HTTPS hosting.
+Run `bash deploy/setup-v1.sh` before starting the app. It creates the `GSN_AGENT_TOKEN` access key without displaying it and preserves existing settings. The loopback/SSH-tunnel setup needs no public proxy. The steps below also cover optional future HTTPS hosting.
 
 1. Install Docker Engine/Compose on the Linux host and clone this repository.
 2. Run `bash deploy/preflight.sh` to inspect Docker, RAM, disk, and GPU availability.
@@ -51,45 +51,33 @@ ssh -L 4188:127.0.0.1:4188 YOUR_USER@YOUR_SERVER_IP
 
 The app only listens on the server's loopback address and rejects any request whose `Host` header is not `localhost`, `127.0.0.1` or `SITE_DOMAIN`. Opening `http://YOUR_SERVER_IP:4188` directly therefore returns **403 Invalid local host** by design. To serve it publicly, set `SITE_DOMAIN`, point DNS at the server and use the `public` profile as described above. The `gpu` profile cannot run on a CPU-only VPS.
 
-## GPU visual worker
-
-Requires a configured NVIDIA/CUDA GPU, sufficient RAM/model storage, and NVIDIA Container Toolkit. The initial preset is sized for approximately 24 GB VRAM or more. Verify with `nvidia-smi` and a short real inference test; do not infer GPU capacity from CPU-core/RAM specifications.
-
-```sh
-docker compose --profile voice --profile gpu --profile public up -d --build
-```
-
-The models are:
+## Voice model
 
 | Task | Model | License / source |
 |---|---|---|
-| Short text-to-video clips | Wan2.2 TI2V 5B Diffusers | [Apache 2.0 model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers) |
-| Images | Stable Diffusion XL base 1.0 | [Open RAIL++ model card](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) |
 | Voice-reference narration | Qwen3-TTS 0.6B Base | [Apache 2.0 model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) |
 
-The video preset creates 2/4-second landscape or portrait clips. Both text-to-video and image-to-video are wired in AI creation. Select Image to video, upload a PNG/JPEG/WebP under 10 MB (64 pixels per side minimum, 16 megapixels maximum), and describe subject/camera movement. The worker uses the image as the first frame, centre-cropped to the selected landscape/portrait output. Images are sent to your private GPU worker and are not saved in job status or browser job history. It does not generate an entire documentary in one inference call. Image-conditioned GPU inference still requires a real hardware smoke test. Assemble reviewed scenes and narration in the editor. Keep `VISUAL_WORKER_URL` private through a trusted network or tunnel when using a separate GPU machine.
+The GPU visual worker (text-to-video and image models) was removed in December 2026 because the server has no GPU. AI video will return as a separate service with its price shown before each run.
 
 ## GitHub Container Registry
 
-Manually run **Build GSN containers** in GitHub Actions. It builds/pushes app, voice, and visual images to the repository's lowercase GHCR namespace. Private packages require a registry login on the server; keep tokens out of files and logs.
+Manually run **Build GSN containers** in GitHub Actions. It builds/pushes the app, voice and cutout images to the repository's lowercase GHCR namespace. Private packages require a registry login on the server; keep tokens out of files and logs.
 
 With `.env` configured, use:
 
 ```sh
 bash deploy/update.sh
-# confirmed GPU host only:
-bash deploy/update.sh gpu
 ```
 
 `compose.vps.yaml` uses `IMAGE_PREFIX` and `IMAGE_TAG`; prefer an immutable commit tag to `latest`. The workflow does not invent SSH credentials or deploy to an unspecified account.
 
 ## Verification gate
 
-The source/Compose checks are not a completed deployment. Before use, build containers, confirm worker health, submit one image and a short video on actual GPU hardware, submit narration using the owner's sample, import those results into the editor, and verify the exported audiovisual film. These model-inference checks have not yet been completed in this project.
+The source/Compose checks are not a completed deployment. Before use, build containers, confirm worker health, submit narration using the owner's sample, import those results into the editor, and verify the exported audiovisual film. These model-inference checks have not yet been completed in this project.
 
 The worker queue is bounded and serial; active inference cancellation, automatic retries, multi-user authorization, server-side project/media migration, and server-side final-film MP4 encoding are not implemented. A worker restart marks unfinished jobs interrupted. The existing editor exports WebM in the browser.
 
-References: [Docker GPU configuration](https://docs.docker.com/compose/how-tos/gpu-support/), [Contabo GPU VPS](https://docs.contabo.com/docs/servers-hosting/gpu-vps/), [Qwen3-TTS usage](https://github.com/QwenLM/Qwen3-TTS).
+References: [Qwen3-TTS usage](https://github.com/QwenLM/Qwen3-TTS).
 
 ## Background removal, accounts and Postiz
 

@@ -14,10 +14,8 @@ jobs:
         run: |
           node --check server.mjs
           node --check studio.js
-          node --check ai-studio.js
           node --check ai-proxy.mjs
           node --check v1-api.mjs
-          node --check v1.js
           node --check template-engine.mjs
           node --check template-kit.mjs
           node --check designs-api.mjs
@@ -39,9 +37,7 @@ jobs:
           node --test tests/v1.test.mjs tests/designs.test.mjs tests/publish.test.mjs tests/cutout.test.mjs tests/accounts.test.mjs
           python3 -m py_compile services/inference_worker.py
           python3 -m py_compile services/cutout_worker.py
-          python3 -m py_compile integrations/hermes/gsn.py
           python3 tests/worker_idempotency.py
-          python3 integrations/hermes/gsn.py --help
           docker compose --profile voice --profile gpu --profile public config --quiet
           bash -n deploy/preflight.sh
           bash -n deploy/update.sh

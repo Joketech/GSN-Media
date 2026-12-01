@@ -9,7 +9,8 @@ import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {spawn} from 'node:child_process';
-const allowed=new Map([['/','index.html'],...['index.html','studio.css','premium.css','studio.js','portal.css','portal.js','robot-hand.svg','room-bg.jpg','realism.css','realism.js','landscape-bg.jpg','hero-realistic.png','hero-realistic.jpg','aqua.css','ai-studio.js','template-designs.html','video-studio.html','studio-design.html'].map(f=>['/'+f,f])]);
+// Files the dashboard (app.html) and its template exports use. studio.js is not served: it is the template source the kit is built from.
+const allowed=new Map(['studio.css','premium.css','portal.css','robot-hand.svg','room-bg.jpg','realism.css','realism.js','landscape-bg.jpg','hero-realistic.png','hero-realistic.jpg'].map(f=>['/'+f,f]));
 const send=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
 const v1=createV1();
 allowed.set('/gsn-photo-data.js','gsn-photo-data.js');
@@ -18,10 +19,10 @@ allowed.set('/greeting-campaigns.js','greeting-campaigns.js');
 allowed.set('/greetings.css','greetings.css');
 allowed.set('/comic-campaigns.js','comic-campaigns.js');
 allowed.set('/comic.css','comic.css');
-allowed.set('/','app.html');allowed.set('/v1','v1.html');allowed.set('/classic','index.html');
+allowed.set('/','app.html');
 for(const name of ['app.html','app.css','app.js','globe.js','kit-host.js','water.js','ripples.js','schedule.js','team.js','people.js','ideas.js','magic.js','composer.js','dashboard.js','hero-globe.js','library.js','editor.js','editor.css','exporter.js','platforms.mjs','free-layers.css','inner-pages.css','slot-layouts.css','artwork-library.css'])allowed.set('/'+name,name);
 const kit=await buildKit();
-for(const name of ['v1.html','v1.css','v1.js','water-studio.css','workspace-edition.css','overview-wheel.js','slide-image.js','artwork-library.css','campaign-atlas.png','automation-atlas.png','automation-operations-atlas.png'])allowed.set('/'+name,name);
+for(const name of ['campaign-atlas.png','automation-atlas.png','automation-operations-atlas.png'])allowed.set('/'+name,name);
 export async function synthesize(payload){const voiceProgram=await readFile(new URL('local-voice.ps1',import.meta.url),'utf8');return new Promise((resolve,reject)=>{
  if(process.platform!=='win32')return reject(Error('Offline speech synthesis currently requires Windows. Record or import narration instead.'));
  const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',voiceProgram],{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,GSN_VOICE_REQUEST:JSON.stringify(payload)}});

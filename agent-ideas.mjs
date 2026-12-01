@@ -1,9 +1,9 @@
-/* Lyra, built in: answers the Ideas tab with the dashboard's own agent engine (no Hermes needed).
+/* Lyra, built in: answers the Ideas tab with the dashboard's own agent engine (no outside agent framework).
    Same brief, same checks and same board as before; the difference is that the dashboard does the work itself.
    Honesty rules kept in code: a source is only accepted if the agent actually found or opened that page during the run. */
 import {runAgent} from './agent-engine.mjs';
 import {costOf,money} from './agent-brain.mjs';
-import {toResult} from './integrations/hermes/idea-runner.mjs';
+import {toResult} from './agent-output.mjs';
 
 export const BUILTIN_ACTOR='Lyra (built-in)';
 
@@ -59,7 +59,7 @@ export function createBuiltinLyra({brain,tools,queue,ideas,name='Lyra',clock=Dat
 
  async function work(rec){
   const ws=rec.workspace_id||'main',b=await brain.resolveFor(ws);
-  if(!b)return;// off for this workspace: the request waits for an outside agent
+  if(!b)return;// AI is off for this workspace: the request waits until it is switched on
   try{await brain.assertBudget(ws,b,upper(await costs(ws),rec))}
   catch(e){try{await ideas.claim(rec.id,ws,BUILTIN_ACTOR);await ideas.finish(rec.id,ws,{status:'failed',error:e.message},BUILTIN_ACTOR,{brain:b.label})}catch{}return}
   let claimed;try{claimed=await ideas.claim(rec.id,ws,BUILTIN_ACTOR)}catch{return}// already taken (409) or deleted

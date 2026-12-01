@@ -193,7 +193,7 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
   }
   if(url.pathname==='/api/v1/session'&&req.method==='DELETE'){const sid=req.headers.cookie?.match(/gsn_session=([a-f0-9]{64})/)?.[1];sessions.delete(sid);res.setHeader('Set-Cookie','gsn_session=; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age=0');json(res,200,{ok:true});return true;}
   if(await publisher.handle(req,res,url,who,{json:(r,c,v)=>json(r,c,v),body,InputError,ws,actor:ctx.actor}))return true;
-  if(url.pathname==='/api/v1/health'&&req.method==='GET'){const workers={};await Promise.all([['voice',voiceUrl],['visuals',visualUrl],['cutout',cutoutUrl]].map(async([k,base])=>{try{if(!base)throw Error('Not configured.');const r=await fetchImpl(new URL('/health',base),{signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error(`HTTP ${r.status}`);workers[k]=await r.json();}catch(e){workers[k]={ready:false,message:e.message};}}));json(res,200,{version:'1.0.0',workers,storage:'persistent',agent_api:true,designs:true,open_ui:openUi,scheduler:'Hermes manages schedules'});return true;}
+  if(url.pathname==='/api/v1/health'&&req.method==='GET'){const workers={};await Promise.all([['voice',voiceUrl],['cutout',cutoutUrl],...(visualUrl?[['visuals',visualUrl]]:[])].map(async([k,base])=>{try{if(!base)throw Error('Not configured.');const r=await fetchImpl(new URL('/health',base),{signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error(`HTTP ${r.status}`);workers[k]=await r.json();}catch(e){workers[k]={ready:false,message:e.message};}}));json(res,200,{version:'1.0.0',workers,storage:'persistent',agent_api:true,designs:true,open_ui:openUi,scheduler:'The studio plans posts; Postiz publishes them'});return true;}
   if(url.pathname==='/api/v1/templates'&&req.method==='GET'){
    // ?pages=N returns only templates that can carry N pages of wording (Hook + middle pages + call to action).
    const need=Number(url.searchParams.get('pages')||0);let list=templateCatalog();
@@ -293,7 +293,7 @@ export function createV1({publishEnv=process.env,clock=Date.now,dataDir=process.
     json(res,200,{ok:true,model:r.model,reply:String(r.message.content||'').slice(0,40),seconds:Math.round((clock()-t0)/100)/10,cost_usd:usd,brain:b.label});}
    catch(e){json(res,200,{ok:false,error:e.message,brain:b.label})}
    return true;}
-  // ----- Agent activity log. Each Hermes agent records what it did (agent, task, AI model, time); the dashboard shows exactly this and nothing else.
+  // ----- Agent activity log. Each agent records what it did (agent, task, AI model, time); the dashboard shows exactly this and nothing else.
   if(url.pathname==='/api/v1/activity'&&req.method==='POST'){
    const p=await body(req),agent=AGENTS.find(a=>a.toLowerCase()===String(p.agent||'').trim().toLowerCase());
    if(!agent)throw new InputError(`agent must be one of ${AGENTS.join(', ')}.`);
