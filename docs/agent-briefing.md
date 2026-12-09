@@ -57,6 +57,6 @@ End every task with this, in plain words:
 3. **Problems:** failures, missing access or anything you could not verify.
 4. **Model used:** the model name, matching your activity log entry.
 
-## Magic stick
+## Design studio
 
-To make a flyer, invitation, event program, food schedule, notice, certificate, menu or thank-you card, call `POST /api/v1/magic/generate` (see `docs/API.md`), then `POST /designs` with the returned `design`. Keep the returned `code` so the same layout can be regenerated with new words. Do not invent pictures; only use ones the owner supplied.
+For a premium social post, thumbnail or poster, the owner uses the Design studio tab: Spectra (built in) makes 3 different concepts with cinematic pictures and real, editable lettering. Agents can start a run with `POST /api/v1/studio/jobs` (see `docs/API.md`). Paid pictures cost money: say the cost to the owner before choosing the paid service. Nothing is published without the owner's approval.

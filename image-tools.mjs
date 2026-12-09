@@ -93,5 +93,5 @@ export function createImageTools({dataDir,fetchImpl=fetch,env=process.env,visual
   if(url.pathname==='/api/v1/images/generate'&&req.method==='POST'){json(res,200,await generate(await body(req),ctx));return true}
   return false;
  }
- return {handle,generate,provider};
+ return {handle,generate,provider,available:()=>{const c=configured();return Object.keys(c).filter(k=>k!=="worker"&&c[k])},models,qualities:()=>QUALITIES};
 }
