@@ -97,12 +97,12 @@ When the owner turns on accounts (Team page), the studio is split into workspace
 
 Ids 412–423 are the twelve monthly templates (`month: true`). Ids 424–523 are 100 comic business-humour templates (`funny: true`): ten designs in ten colourways, each with a `main` picture slot and a `sticker` mascot slot that can be replaced through `slots.<key>.src`.
 
-### Magic stick (flyers, invitations, programs, food schedules, notices, certificates, menus, thank-you cards)
+### Design studio (premium designs, 3 options per brief)
 
-Built-in smart forms; no paid AI is used. You supply the materials, the generator lays them out.
+Spectra, the built-in art director, plans 3 different concepts (layout, font pair, mood and one cinematic picture each), a quality check reviews them, then the picture maker paints the pictures. The browser sets the lettering with the shared layouts in `premium-layouts.mjs` (`compose()`), so every option is a normal, editable design. Needs the AI brain switched on.
 
-- `GET /magic/catalog` lists `sizes`, `palettes`, `kinds` (with their `fields`) and `templates` (each with the `sizes` it allows).
-- `POST /magic/generate` takes `{template, size?, palette?, accent?, fields, images?, wash?}` or `{code, fields}` and returns `{design, code, template, size}`. `design` is a normal design body: send it to `POST /designs` to save it and open it in the editor. `code` looks like `MS1.…`; the same code plus the same `fields` always regenerates the exact same design. Pictures are never part of the code.
-- `POST /magic/decode {code}` returns the template, size, palette and accent stored in a code.
-- Invitations accept `sides: "two"` for a front page (names, headline) and a back page (details, RSVP, QR code), and `qr`, `qrlabel`, `qrsize`, `qrx`, `qry` for a scannable QR code placed exactly where you ask (percent of the card; leave `qrsize`, `qrx`, `qry` out for automatic placement).
-- Long programs, schedules and menus paginate automatically. Certificates only allow landscape sizes; everything else allows the portrait print sizes, invite and Instagram post/story.
+- `GET /studio/options` lists `layouts`, `font_pairs`, `sizes`, the `brain` status, the `picture_services` set up on this server, the `brand` colours and the `recent` looks this workspace used.
+- `POST /studio/jobs {brief, headline?, support?, cta?, kicker?, size, people: none|ai|mine, picture: {provider: openai|pollinations, model?, quality?}}` starts a run (202). The owner's own words are kept exactly; empty fields are written by the art director. Paid pictures (openai) cost money per picture: check `GET /images/status` for the price first. One run makes 3 pictures.
+- `GET /studio/jobs` lists recent runs; `GET /studio/jobs/:id` shows one (`status` queued, working, done or failed; `step` directing, reviewing, pictures, done; `concepts`; `pictures`).
+- `GET /studio/jobs/:id/pictures/0..2` returns a finished picture. `DELETE /studio/jobs/:id` deletes a finished run and its pictures.
+- Looks are not repeated for the same workspace until every layout and font pair has been used.

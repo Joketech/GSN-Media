@@ -20,7 +20,7 @@ allowed.set('/greetings.css','greetings.css');
 allowed.set('/comic-campaigns.js','comic-campaigns.js');
 allowed.set('/comic.css','comic.css');
 allowed.set('/','app.html');
-for(const name of ['app.html','app.css','app.js','globe.js','kit-host.js','water.js','ripples.js','schedule.js','team.js','people.js','ideas.js','magic.js','composer.js','dashboard.js','hero-globe.js','library.js','editor.js','editor.css','exporter.js','platforms.mjs','free-layers.css','inner-pages.css','slot-layouts.css','artwork-library.css'])allowed.set('/'+name,name);
+for(const name of ['app.html','app.css','app.js','globe.js','kit-host.js','water.js','ripples.js','schedule.js','team.js','people.js','ideas.js','design-studio.js','premium-layouts.mjs','favicon.svg','composer.js','dashboard.js','hero-globe.js','library.js','editor.js','editor.css','exporter.js','platforms.mjs','free-layers.css','inner-pages.css','slot-layouts.css','artwork-library.css'])allowed.set('/'+name,name);
 const kit=await buildKit();
 for(const name of ['campaign-atlas.png','automation-atlas.png','automation-operations-atlas.png'])allowed.set('/'+name,name);
 export async function synthesize(payload){const voiceProgram=await readFile(new URL('local-voice.ps1',import.meta.url),'utf8');return new Promise((resolve,reject)=>{

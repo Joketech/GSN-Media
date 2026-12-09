@@ -108,7 +108,7 @@ const App=(()=>{
    if(editor){show('editor');await Editor.open(editor[1]);return}
    if(fresh){const t=Number(fresh[1]),p=fresh[2];if(!GSNKit.templates[t]||!preset(p)){location.replace('#templates');return}
     await createPack(t,[p],GSNKit.templates[t].cartoon||GSNKit.templates[t].slotKey?GSNKit.templates[t].name:GSNKit.gsnPhoto(t).name);return}
-   const view=hash.slice(1);show('stage');await Dashboard.show(['dashboard','ideas','magic','templates','ugc','designs','agents','schedule','team','people','settings'].includes(view)?view:'dashboard');
+   const view=hash.slice(1);show('stage');await Dashboard.show(['dashboard','ideas','design','templates','ugc','designs','agents','schedule','team','people','settings'].includes(view)?view:'dashboard');
   }catch(error){toast(error.message,6000);if(editor||fresh)location.replace('#designs')}
  }
  async function start(){
@@ -118,5 +118,6 @@ const App=(()=>{
   catch(error){document.body.classList.remove('portal-open');show('stage');$('#stage').innerHTML=`<div class="boot-error"><h1>The studio can’t reach its server.</h1><p>${esc(error.message)}</p><p class="muted">Open this page through the studio server (for example <code>http://localhost:4188</code>), or through your SSH tunnel.</p></div>`;return}
   await route();
  }
- return {$,$$,esc,icon,platformIcon,api,toast,state,setWorkspace,preset,groupOf,ago,loadDesigns,createPack,start,route};
+ const wsHeaders=()=>workspace?{'X-GSN-Workspace':workspace}:{};
+ return {$,$$,esc,icon,platformIcon,api,toast,state,setWorkspace,wsHeaders,preset,groupOf,ago,loadDesigns,createPack,start,route};
 })();

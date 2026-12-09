@@ -38,8 +38,10 @@ const Dashboard=(()=>{
    working=new Set(jobs.filter(j=>!['complete','failed','error','cancelled','rejected'].includes(j.state)&&now-Date.parse(j.updated_at||j.created_at||0)<15*60e3).map(j=>String(j.agent||'').toLowerCase()));applyWorking()}catch{}
   pollTimer=setTimeout(pollJobs,6000);
  }
- const navItems=[['dashboard','home','Home'],['ideas','ideas','Ideas'],['magic','wand','Magic stick'],['templates','templates','Templates'],['designs','designs','My designs'],['schedule','calendar','Schedule'],['agents','agents','Agents'],['people','users','People'],['team','team','Team'],['settings','brand','Settings']];
- const titles={dashboard:'Dashboard',ideas:'Ideas',magic:'Magic stick',templates:'Templates',ugc:'UGC collection',designs:'My designs',agents:'Agents',schedule:'Schedule',people:'People',team:'Team',settings:'Settings'};
+ // The side menu, grouped by what you are doing. Each feature keeps its own tab; groups only get tabs once they are built.
+ const navGroups=[['',[['dashboard','home','Home']]],['Plan',[['ideas','ideas','Ideas']]],['Create',[['design','magic','Design studio'],['templates','templates','Templates'],['designs','designs','My designs']]],['Publish',[['schedule','calendar','Schedule']]],['Studio',[['agents','agents','Agents'],['people','users','People'],['team','team','Team'],['settings','brand','Settings']]]];
+ const navItems=navGroups.flatMap(g=>g[1]);
+ const titles={dashboard:'Dashboard',ideas:'Ideas',design:'Design studio',templates:'Templates',ugc:'UGC collection',designs:'My designs',agents:'Agents',schedule:'Schedule',people:'People',team:'Team',settings:'Settings'};
  const statusText={draft:'Draft',review:'In review',approved:'Approved'};
 
  // Motion switch: turns every animation and light off (rain, robots, scrolling templates) and back on. Animation is on by default; the switch remembers your choice.
@@ -64,7 +66,7 @@ const Dashboard=(()=>{
    <div class="osaddress"><span class="osdot"></span><span>${esc(location.host||'gsn-media.studio')}</span><b id="osPath">/dashboard</b></div>
    <div class="osgroup"><button class="motion-switch" id="motionSwitch" role="switch" aria-checked="true" title="Animation and light: on"><span class="ms-track" aria-hidden="true"><i></i></span><span class="ms-label">Motion</span></button><button class="osbtn" data-os="reload" title="Refresh" aria-label="Refresh">${icon('reload')}</button><button class="osbtn" data-os="share" title="Copy link" aria-label="Copy link">${icon('share')}</button><button class="osbtn" data-os="new" title="New pack" aria-label="New pack">${icon('plus')}</button><button class="osbtn" data-nav="designs" title="My designs" aria-label="My designs">${icon('layers')}</button></div>
   </header>
-  <aside class="rail glass-dark" aria-label="Studio navigation">${navItems.map(([id,ic,label])=>`<button data-nav="${id}" title="${label}" aria-label="${label}">${icon(ic)}</button>`).join('')}</aside>
+  <aside class="rail glass-dark" aria-label="Studio navigation">${navGroups.map(([g,items])=>`${g?`<span class="rail-group">${g}</span>`:''}${items.map(([id,ic,label])=>`<button data-nav="${id}" title="${label}" aria-label="${label}">${icon(ic)}<span class="rail-label">${label}</span></button>`).join('')}`).join('')}</aside>
   <main class="panel glass">
    <header class="panel-top">
     <a class="brand" href="#dashboard"><span class="brand-mark">g.</span><span class="brand-text"><b>GSN MEDIA</b><small>Social media studio</small></span></a>
@@ -290,7 +292,7 @@ const Dashboard=(()=>{
   Library.dispose();libObserver?.disconnect();
   if(refresh||ui.view==='designs'||ui.view==='agents'){try{await App.loadDesigns()}catch(e){toast(e.message)}}
   const view=$('#view');
-  view.innerHTML=ui.view==='templates'?libraryHtml():ui.view==='designs'?designsHtml():ui.view==='agents'?agentsHtml():ui.view==='schedule'?Schedule.html(ui.schedTab||'Calendar'):ui.view==='team'?Team.html():ui.view==='settings'?configHtml():ui.view==='people'?People.html():ui.view==='ideas'?Ideas.html():ui.view==='magic'?Magic.html():ui.view==='ugc'?ugcHtml():dashboardHtml();
+  view.innerHTML=ui.view==='templates'?libraryHtml():ui.view==='designs'?designsHtml():ui.view==='agents'?agentsHtml():ui.view==='schedule'?Schedule.html(ui.schedTab||'Calendar'):ui.view==='team'?Team.html():ui.view==='settings'?configHtml():ui.view==='people'?People.html():ui.view==='ideas'?Ideas.html():ui.view==='design'?DesignStudio.html():ui.view==='ugc'?ugcHtml():dashboardHtml();
   $('#osPath').textContent='/'+ui.view;
   $$('.rail [data-nav]').forEach(b=>b.classList.toggle('on',b.dataset.nav===(ui.view==='ugc'?'templates':ui.view)));
   document.title=`GSN Media · ${titles[ui.view]}`;
@@ -303,7 +305,7 @@ const Dashboard=(()=>{
   applyWorking();pollJobs();if(ui.view==='dashboard')HeroGlobe.mount($('.hero-globe'));
   if(ui.view==='people')People.mount($('#ppHost'));
   if(ui.view==='ideas')Ideas.mount($('#ideasHost'));
-  if(ui.view==='magic')Magic.mount($('#mgHost'));else Magic.stop();
+  if(ui.view==='design')DesignStudio.mount($('#dsHost'));else DesignStudio.stop();
  }
  async function show(view){
   ui.view=view;ui.shown=12;
