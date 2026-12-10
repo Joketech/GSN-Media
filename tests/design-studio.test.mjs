@@ -148,3 +148,18 @@ test('three full-picture posters are never all you get: one becomes an editorial
  assert.equal(l[2].layout,'lesson');
  assert.equal(new Set(c.map(x=>x.layout)).size,3);
 });
+
+test('carousels: 1, 3, 5 or 7 pages, every page valid and nothing runs off, points fill missing pages',async()=>{
+ const {composeCarousel,carouselIssues}=await import('../premium-layouts.mjs');
+ const templateCount=templateCatalog().length;
+ for(const L of LAYOUTS)for(const s of SIZES)for(const n of [3,5,7]){
+  const o={layout:L.id,fonts:'playfair',size:s.id,pages:n,copy:{headline:'Know your numbers',cta:'Join the class',handle:'@gsnworld'},ctaTitle:'Ready to grow with confidence?',slides:Array.from({length:n-2},(_,i)=>({title:'Track every naira that comes in '+i,body:'Write down every sale and every cost for 30 days. You will see exactly where money leaks and what to fix first.'})),picture:pic,pool:[{src:pic},{src:pic}]};
+  const d=composeCarousel(o);
+  assert.equal(d.pages.length,s.id==='youtube-thumbnail'?1:n,`${L.id} ${s.id} ${n}`);
+  assert.deepEqual(carouselIssues(o),[],`${L.id} ${s.id} ${n}`);
+  assert.doesNotThrow(()=>sanitizeDesign(structuredClone(d),{templateCount}));
+ }
+ const c=settleConcepts({concepts:[{layout:'cover',slides:[{title:'From the AI',body:'Body'}]}]},{copy:{support:'One | Two | Three'},pages:5});
+ assert.deepEqual(c[0].slides.map(x=>x.title),['From the AI','Two','Three']);
+ assert.equal(settleConcepts({},{pages:1})[0].slides.length,0);
+});

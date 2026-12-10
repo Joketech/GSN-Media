@@ -308,3 +308,102 @@ function build(o, k = 1) {
   if (b.fades.length) Object.defineProperty(design, 'fades', { value: b.fades, enumerable: false });
   return { b, design };
 }
+
+/* ---------- Carousels: the cover above, then one page per point, then a call-to-action page. ----------
+   Inner pages reuse pictures you already have (this run's pictures and any kept ones), cropped differently on each page,
+   so a 5-page carousel costs the same as a single post. */
+export const PAGE_COUNTS = [1, 3, 5, 7];
+const POSTERS = ['cover', 'giant', 'behind', 'corner', 'luxury', 'thumbnail'];
+
+function fitted(make) {
+  let last;
+  for (const k of [1, 0.92, 0.84, 0.76, 0.68, 0.6]) { last = make(k); if (!issues(last).length) break; }
+  return last;
+}
+
+function innerPage(o, i, n, k) {
+  const size = sizeOf(o.size), F = pairOf(o.fonts), b = board(size.w, size.h, k), { Hu, ar } = b, wide = ar < 0.8;
+  const accent = HEX.test(o.accent || '') ? o.accent : '#FA754E', dark = '#0B0A0A', paper = '#F6F1EA';
+  const s = o.slides[i - 1] || {}, title = String(s.title || '').trim() || `Point ${i}`, body = String(s.body || '').trim();
+  const pool = (o.pool || []).filter(p => p && p.src), pic = pool.length ? pool[(i - 1 + (o.poolOffset || 0)) % pool.length] : null;
+  const crop = [[50, 30, 120], [25, 50, 135], [75, 45, 130], [50, 70, 125], [35, 35, 140], [65, 60, 128]][(i - 1) % 6];
+  const handle = String(o.copy?.handle || '').trim(), m = wide ? 6 : 8;
+  const light = !POSTERS.includes(o.layout);  // editorial and lesson carousels use a light paper page; posters stay cinematic
+  const ink = light ? '#1B1714' : '#FFFFFF', soft = light ? '#4A413B' : '#EDE6DD';
+  let background = light ? paper : dark;
+  if (light) {
+    // Picture panel on top (or on the right on wide pages), the lesson on paper underneath.
+    const ph = wide ? Hu : Hu * (ar < 1.1 ? 0.42 : 0.46);
+    if (wide) b.shape('rect', 52, 0, 48, Hu, '#2A2522', pic ? { src: pic.src, px: crop[0], py: crop[1], z: crop[2] } : {});
+    else b.shape('rect', 0, 0, 100, ph, '#2A2522', pic ? { src: pic.src, px: crop[0], py: crop[1], z: crop[2] } : {});
+    const x = m, w = wide ? 40 : 100 - m * 2;
+    let y = wide ? Hu * 0.14 : ph + (wide ? 4 : 6);
+    y = b.text(String(i + 1).padStart(2, '0'), { x, y, w: 20, s: wide ? 4.5 : 7, c: accent, f: F.head, lh: 100 }) + (wide ? 1.5 : 2);
+    const ts = b.fit(title, w, wide ? 4.8 : 7.2, 3, 3, F.head, F.upper, false, 0);
+    y = b.text(title, { x, y, w, s: ts, f: F.head, c: ink, u: F.upper || undefined, lh: 104 }) + (wide ? 2 : 3);
+    if (body) b.text(body, { x, y, w, s: wide ? 1.8 : 3, f: F.body, c: soft, lh: 140 });
+  } else {
+    // Full cinematic picture, deeply shaded, the lesson set large on top of it.
+    if (pic) b.shape('rect', 0, 0, 100, Hu, dark, { src: pic.src, px: crop[0], py: crop[1], z: crop[2] });
+    b.shape('rect', 0, 0, 100, Hu, dark, { opacity: 62 });
+    b.shape('rect', 0, Hu * 0.55, 100, Hu * 0.45, dark, { opacity: 30 });
+    const w = wide ? 70 : 100 - m * 2;
+    let y = wide ? Hu * 0.2 : Hu * 0.3;
+    b.shape('rect', m, y, 8, 0.5, accent);
+    y = b.text(String(i + 1).padStart(2, '0'), { x: m + 10, y: y - (wide ? 1.6 : 2.4), w: 20, s: wide ? 2.6 : 3.6, c: accent, b: true, f: F.body, lh: 100, sp: 10 }) + (wide ? 4 : 6);
+    const ts = b.fit(title, w, wide ? 6 : 10, 4, 3, F.head, F.upper, true, 0);
+    y = b.text(title, { x: m, y, w, s: ts, f: F.head, c: ink, u: F.upper || undefined, b: true, lh: 100 }) + (wide ? 2.5 : 4);
+    if (body) b.text(body, { x: m, y, w: wide ? 62 : w, s: wide ? 1.9 : 3, f: F.body, c: soft, lh: 138 });
+  }
+  // Footer: handle, page number and a thin progress line.
+  const fy = Hu - (wide ? 5 : 6.5), fs = wide ? 1.3 : 1.8;
+  b.text(handle, { x: m, y: fy, w: 50, s: fs, c: light ? '#7A6E66' : '#CFC6BC', u: true, sp: 12, f: F.body, op: 90 });
+  b.text(`${i + 1} / ${n}`, { x: 70, y: fy, w: 100 - m - 70, s: fs, c: light ? '#7A6E66' : '#CFC6BC', a: 'right', f: F.body, b: true, sp: 8 });
+  b.shape('rect', 0, Hu - 0.8, 100, 0.8, light ? '#E4DACF' : '#2A2522');
+  b.shape('rect', 0, Hu - 0.8, 100 * (i + 1) / n, 0.8, accent);
+  b.page = clean({ title: title.slice(0, 120), deckLayout: 'blank', hideDeco: true, hideArt: true, numbering: 'off', background, ink, accent, pageFill: background,
+    textLayers: Object.fromEntries(['title', 'body', 'kicker', 'brandText', 'footerText'].map(x => [x, { hide: true }])), texts: b.texts, shapes: b.shapes, layerOrder: b.paint.slice(0, 60) });
+  return b;
+}
+
+function ctaPage(o, n, k) {
+  const size = sizeOf(o.size), F = pairOf(o.fonts), b = board(size.w, size.h, k), { Hu, ar } = b, wide = ar < 0.8;
+  const accent = HEX.test(o.accent || '') ? o.accent : '#FA754E', dark = '#0B0A0A';
+  const pool = (o.pool || []).filter(p => p && p.src), pic = pool[0] || null;
+  if (pic) b.shape('rect', 0, 0, 100, Hu, dark, { src: pic.src, px: 50, py: 50, z: 110 });
+  b.shape('rect', 0, 0, 100, Hu, dark, { opacity: 66 });
+  const title = String(o.ctaTitle || '').trim() || 'Ready for the next step?', cta = String(o.copy?.cta || '').trim() || 'Follow for more', handle = String(o.copy?.handle || '').trim();
+  const w = 76, ts = b.fit(title, w, wide ? 7 : 10, 4, 3, F.head, F.upper, true, 0), nl = b.lines(title, ts, w, F.head, F.upper, true, 0);
+  let y = Hu / 2 - (ts * k * 1.02 * nl) / 2 - (wide ? 4 : 6);
+  y = b.text('Your next step', { x: 12, y, w: 76, s: wide ? 1.5 : 2.1, c: accent, a: 'center', b: true, u: true, sp: 20, f: F.body }) + (wide ? 2 : 3);
+  y = b.text(title, { x: 12, y, w, s: ts, f: F.head, c: '#FFFFFF', u: F.upper || undefined, b: true, a: 'center', lh: 102 }) + (wide ? 3 : 5);
+  const s = wide ? 1.8 : 2.5, bw = Math.min(80, b.wordEm(cta, F.body, true, true) * s * k + s * 4.4), bh = s * k * 2.6;
+  b.shape('pill', (100 - bw) / 2, y, bw, bh, accent);
+  b.text(cta, { x: (100 - bw) / 2, y: y + (bh - s * k * 1.15) / 2, w: bw, s, c: '#FFFFFF', a: 'center', b: true, f: F.body, u: true, lh: 100, sp: 6 });
+  b.text(handle, { x: 12, y: Hu - (wide ? 7 : 9), w: 76, s: wide ? 1.5 : 2, c: '#E9E2DA', a: 'center', u: true, sp: 14, f: F.body });
+  b.shape('rect', 0, Hu - 0.8, 100, 0.8, accent);
+  b.page = clean({ title: title.slice(0, 120), deckLayout: 'blank', hideDeco: true, hideArt: true, numbering: 'off', background: dark, ink: '#FFFFFF', accent, pageFill: dark,
+    textLayers: Object.fromEntries(['title', 'body', 'kicker', 'brandText', 'footerText'].map(x => [x, { hide: true }])), texts: b.texts, shapes: b.shapes, layerOrder: b.paint.slice(0, 60) });
+  return b;
+}
+
+/**
+ * A whole carousel: o is the same as compose(o) plus pages (1, 3, 5 or 7), slides [{title, body}] for the middle pages,
+ * ctaTitle for the last page, and pool [{src}] of pictures to reuse inside.
+ */
+export function composeCarousel(o) {
+  const design = compose(o);
+  const n = PAGE_COUNTS.includes(Number(o.pages)) ? Number(o.pages) : 1;
+  if (n === 1 || o.size === 'youtube-thumbnail') return design;
+  for (let i = 1; i <= n - 2; i++) design.pages.push(fitted(k => innerPage(o, i, n, k)).page);
+  design.pages.push(fitted(k => ctaPage(o, n, k)).page);
+  return design;
+}
+
+/** Text that would run off or overlap on any carousel page (for tests). */
+export function carouselIssues(o) {
+  const n = Number(o.pages) || 1, out = [];
+  for (let i = 1; i <= n - 2; i++) out.push(...issues(fitted(k => innerPage(o, i, n, k))).map(e => ({ ...e, page: i + 1 })));
+  if (n > 1) out.push(...issues(fitted(k => ctaPage(o, n, k))).map(e => ({ ...e, page: n })));
+  return out;
+}

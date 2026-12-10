@@ -499,3 +499,4 @@ body[data-role=editor] .pp-del{display:none}
 .mp-img img{width:100%;height:100%;object-fit:cover;display:block}
 .mp-card figcaption{display:flex;flex-direction:column;gap:6px;margin-top:8px}.mp-card small{color:var(--ink2);font-size:.7rem}
 .mp-card figcaption span{display:flex;gap:6px}.mp-card .btn-light{font-size:.72rem;padding:5px 10px;text-decoration:none}
+.ds-pager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font-size:.74rem;color:var(--ink2)}.ds-pager .btn-light{padding:3px 12px;font-size:.9rem}
