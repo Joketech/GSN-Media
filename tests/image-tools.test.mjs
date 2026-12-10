@@ -62,6 +62,6 @@ test('you can switch service, model and quality per request, and only configured
 test('status lists every service with its cost and which are available',async()=>{
   let out;const t=await make({IMAGE_GEN_KEY:'k'},async()=>({ok:true,json:async()=>({ready:true})}),{visualUrl:'http://v:8091',json:(r,c,v)=>{out=v}});
   await t.handle({method:'GET'},{},new URL('http://x/api/v1/images/status'),{});
-  assert.deepEqual(out.providers.map(p=>[p.id,p.available]),[['openai',true],['worker',true],['pollinations',true]]);
+  assert.deepEqual(out.providers.map(p=>[p.id,p.available]),[['fal',false],['openai',true],['worker',true],['pollinations',true]]);
   assert.equal(out.default,'openai');assert.ok(out.openai.models.includes('gpt-image-1.5'));assert.match(out.openai.costs['gpt-image-1.5'].medium,/\$0\.05/);
 });

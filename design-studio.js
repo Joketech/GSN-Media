@@ -5,7 +5,7 @@
 const DesignStudio=(()=>{
  const {esc,api,toast}=App;
  const PEOPLE_FRONT=['cover','behind','thumbnail'];
- const S={opt:null,pics:null,lib:null,form:{brief:'',headline:'',support:'',cta:'',kicker:'',size:'instagram-post',people:'none',provider:'',model:'',quality:'medium'},photo:null,job:null,results:[],jobs:[],msg:''};
+ const S={opt:null,pics:null,lib:null,form:{brief:'',headline:'',support:'',cta:'',kicker:'',size:'instagram-post',people:'none',provider:'',model:'',falModel:'',quality:'medium'},photo:null,job:null,results:[],jobs:[],msg:''};
  let host=null,poll=0,seq=0;
 
  const sizeOf=id=>S.opt.sizes.find(s=>s.id===id)||S.opt.sizes[0];
@@ -21,8 +21,9 @@ const DesignStudio=(()=>{
    [S.opt,S.pics]=await Promise.all([api('/studio/options'),api('/images/status')]);
    S.lib??=await import('/premium-layouts.mjs');
    const f=S.form;
-   if(!f.provider||!S.opt.picture_services.includes(f.provider))f.provider=S.opt.picture_services.includes('openai')?'openai':S.opt.picture_services[0]||'';
+   if(!f.provider||!S.opt.picture_services.includes(f.provider))f.provider=['fal','openai','pollinations'].find(x=>S.opt.picture_services.includes(x))||'';
    if(!f.model)f.model=S.pics.openai?.default_model||'';
+   if(!f.falModel)f.falModel=S.pics.fal?.default_model||'seedream-4.5';
    S.jobs=(await api('/studio/jobs')).jobs;
   }catch(e){if(host)host.innerHTML=`<p class="empty">${esc(e.message)}</p>`;return}
   draw();
@@ -35,6 +36,7 @@ const DesignStudio=(()=>{
  function costLine(){
   const f=S.form;
   if(f.provider==='pollinations')return 'Pictures: free (Pollinations). Quality varies, and your picture description is sent to the Pollinations website.';
+  if(f.provider==='fal'){const m=(S.pics.fal?.models||[]).find(x=>x.id===f.falModel);return m?`Pictures: this run makes 3 with ${m.label}. $${(m.price*3).toFixed(2)} in total ($${m.price.toFixed(2)} each), charged to your fal account.`:''}
   if(f.provider==='openai'){const t=S.pics.openai?.costs?.[f.model]?.[f.quality]||'';const each=/gpt-image-1\.5/.test(f.model)?{low:0.013,medium:0.05,high:0.2}[f.quality]:null;return `Pictures: this run makes 3. ${each?`About $${(each*3).toFixed(2)} in total (${'$'+each} each). `:''}${t}`}
   return 'No picture service is set up on this server yet.';
  }
@@ -44,7 +46,7 @@ const DesignStudio=(()=>{
   const f=S.form,svc=S.opt.picture_services;
   const chips=(name,list,cur)=>list.map(([id,l])=>`<button class="chip" data-${name}="${id}" aria-pressed="${id===cur}">${esc(l)}</button>`).join('');
   return `<div class="ds-form">
-   <div class="ds-f"><label for="dsBrief">What is this design for?</label><textarea id="dsBrief" rows="3" maxlength="600" placeholder="e.g. Launch post for our new 6-week bookkeeping course for small business owners in Lagos. Calm, trustworthy, premium.">${esc(f.brief)}</textarea></div>
+   <div class="ds-f"><label for="dsBrief">What is this design for?</label><textarea id="dsBrief" rows="3" maxlength="600" placeholder="e.g. Launch post for our new 6-week bookkeeping course for small business owners. Calm, trustworthy, premium.">${esc(f.brief)}</textarea></div>
    <div class="ds-row">
     <div class="ds-f"><label for="dsHead">Headline <small>(leave empty and the art director writes one)</small></label><input id="dsHead" maxlength="110" value="${esc(f.headline)}" placeholder="e.g. Know your numbers"></div>
     <div class="ds-f"><label for="dsKick">Small top line <small>(optional)</small></label><input id="dsKick" maxlength="40" value="${esc(f.kicker)}" placeholder="e.g. New course"></div>
@@ -57,7 +59,8 @@ const DesignStudio=(()=>{
    <div class="ds-f"><label>People</label><div class="ds-chips">${chips('people',[['none','No people'],['ai','A person made by AI'],['mine','My own photo']],f.people)}</div>
     ${f.people==='mine'?`<div class="ds-photo">${S.photo?`<span class="ds-cut"><img src="${S.photo.src}" alt="Your cut-out photo"></span><button class="btn-light" data-act="nophoto">Remove</button>`:`<input type="file" id="dsPhoto" accept="image/*"><small>The background is removed for you, and you are placed in front of the title.</small>`}</div>`:''}
     ${f.people==='ai'?'<p class="hint">On cover, title-behind and thumbnail layouts the person steps in front of the headline.</p>':''}</div>
-   <div class="ds-f"><label>Pictures</label><div class="ds-chips">${svc.includes('openai')?`<button class="chip" data-prov="openai" aria-pressed="${f.provider==='openai'}">Premium (paid)</button>`:''}${svc.includes('pollinations')?`<button class="chip" data-prov="pollinations" aria-pressed="${f.provider==='pollinations'}">Free</button>`:''}</div>
+   <div class="ds-f"><label>Pictures</label><div class="ds-chips">${svc.includes('fal')?`<button class="chip" data-prov="fal" aria-pressed="${f.provider==='fal'}">Premium (fal)</button>`:''}${svc.includes('openai')?`<button class="chip" data-prov="openai" aria-pressed="${f.provider==='openai'}">Premium (OpenAI)</button>`:''}${svc.includes('pollinations')?`<button class="chip" data-prov="pollinations" aria-pressed="${f.provider==='pollinations'}">Free</button>`:''}</div>
+    ${f.provider==='fal'?`<div class="ds-tight"><select id="dsFal" aria-label="Picture model">${(S.pics.fal?.models||[]).map(m=>`<option value="${m.id}" ${m.id===f.falModel?'selected':''}>${esc(m.label)}: $${m.price.toFixed(2)} each · ${esc(m.note)}</option>`).join('')}</select></div>`:''}
     ${f.provider==='openai'?`<div class="ds-row ds-tight"><select id="dsModel" aria-label="Picture model">${S.pics.openai.models.map(m=>`<option ${m===f.model?'selected':''}>${esc(m)}</option>`).join('')}</select><select id="dsQual" aria-label="Picture quality">${S.pics.openai.qualities.map(q=>`<option value="${q}" ${q===f.quality?'selected':''}>${q[0].toUpperCase()+q.slice(1)} quality</option>`).join('')}</select></div>`:''}
     <p class="ds-cost">${esc(costLine())}</p></div>
    <p class="ds-cost">${brainLine()}</p>
@@ -117,6 +120,7 @@ const DesignStudio=(()=>{
   host.onchange=async e=>{
    const t=e.target;
    if(t.id==='dsModel'){S.form.model=t.value;return draw()}
+   if(t.id==='dsFal'){S.form.falModel=t.value;return draw()}
    if(t.id==='dsQual'){S.form.quality=t.value;return draw()}
    if(t.id==='dsPhoto'&&t.files[0]){msg('Removing the background from your photo…');try{S.photo=await cutPerson(await shrink(t.files[0],1600));msg('')}catch(err){msg(err.message)}draw()}
   };
@@ -129,7 +133,7 @@ const DesignStudio=(()=>{
   if(f.people==='mine'&&!S.photo)return msg('Add your photo, or choose another People option.');
   const go=host.querySelector('#dsGo');go.disabled=true;msg('');
   try{
-   S.job=await api('/studio/jobs',{method:'POST',body:{brief:f.brief,headline:f.headline,support:f.support,cta:f.cta,kicker:f.kicker,size:f.size,people:f.people,picture:f.provider==='openai'?{provider:'openai',model:f.model,quality:f.quality}:{provider:f.provider}}});
+   S.job=await api('/studio/jobs',{method:'POST',body:{brief:f.brief,headline:f.headline,support:f.support,cta:f.cta,kicker:f.kicker,size:f.size,people:f.people,picture:f.provider==='fal'?{provider:'fal',model:f.falModel}:f.provider==='openai'?{provider:'openai',model:f.model,quality:f.quality}:{provider:f.provider}}});
    S.results=[];S.jobs=[S.job,...S.jobs];draw();watch();
   }catch(e){msg(e.message);go.disabled=false}
  }
