@@ -29,7 +29,10 @@ const DesignStudio=(()=>{
   }catch(e){if(host)host.innerHTML=`<p class="empty">${esc(e.message)}</p>`;return}
   draw();
   const live=S.jobs.find(j=>['queued','working'].includes(j.status));
-  if(live&&!S.job){S.job=live;watch()}else if(S.job)watch();
+  if(live&&!S.job){S.job=live;watch()}
+  else if(S.job){if(S.job.status==='done'&&!S.results.length)build();else watch()}
+  // Coming back to the tab (or after a refresh): your latest finished designs are shown again, free.
+  else{const last=S.jobs.find(j=>j.status==='done');if(last){S.job=last;draw();build()}}
  }
  function stop(){clearTimeout(poll);host=null;seq++}
 
@@ -95,7 +98,7 @@ const DesignStudio=(()=>{
  function historyHtml(){
   const done=S.jobs.filter(j=>j.status==='done'&&j.id!==S.job?.id).slice(0,8);
   if(!done.length)return '';
-  return `<details class="ds-hist"><summary>Earlier runs (${done.length})</summary><ul>${done.map(j=>`<li><button class="linklike" data-load="${j.id}">${esc(j.copy?.headline||j.brief).slice(0,70)}</button><small>${esc(App.ago(j.created_at))}</small><button class="btn-light" data-del="${j.id}" aria-label="Delete this run">Delete</button></li>`).join('')}</ul></details>`;
+  return `<details class="ds-hist" open><summary>Earlier runs (${done.length}): press one to see its 3 designs again, free</summary><ul>${done.map(j=>`<li><button class="linklike" data-load="${j.id}">${esc(j.copy?.headline||j.brief).slice(0,70)}</button><small>${esc(App.ago(j.created_at))}</small><button class="btn-light" data-del="${j.id}" aria-label="Delete this run">Delete</button></li>`).join('')}</ul></details>`;
  }
 
  function draw(){
