@@ -41,7 +41,7 @@ function directorPrompt(){
   'Keep the brand colours as accents in the scene (a garment, a light, an object), never as a colour wash over everything.',
   'Copy rules: if the owner wrote a headline, call to action or supporting line, keep it word for word. Only write copy for empty fields. A kicker is 1 to 4 words. A supporting line is at most 18 words; for the "lesson" layout write up to 3 short points separated by " | ".',
   'Reply with ONLY one JSON object:',
-  '{"concepts":[{"layout":"","fonts":"","mood":"3 to 6 words","picture_prompt":"","overlay":"light | medium | strong","side":"left | right | center","kicker":"","headline":"","support":"","cta":"","why":"one sentence on why this works for this brand"}]}'
+  '{"concepts":[{"layout":"","fonts":"","mood":"3 to 6 words","picture_prompt":"","overlay":"light | medium | strong","side":"left | right | center","kicker":"","headline":"","support":"","cta":"","why":"one sentence on why this works for this brand","slides":[{"title":"","body":""}],"cta_title":""}]}'
  ].join('\n');
 }
 
@@ -55,7 +55,8 @@ function reviewerPrompt(){
 }
 
 /** Makes the art director's answer safe and complete: 3 concepts, all different, using looks this workspace has not used lately. */
-export function settleConcepts(raw,{copy={},people='none',history=[],size='instagram-post',random=Math.random}={}){
+export function settleConcepts(raw,{copy={},people='none',history=[],size='instagram-post',pages=1,random=Math.random}={}){
+ const middle=Math.max(0,(Number(pages)||1)-2),points=String(copy.support||'').split(/\s*\|\s*/).map(x=>x.trim()).filter(Boolean);
  const list=Array.isArray(raw?.concepts)?raw.concepts:[];
  const recentLayouts=history.slice(0,LAYOUT_IDS.length-3).map(h=>h.layout),recentPairs=history.slice(0,PAIR_IDS.length-3).map(h=>h.fonts);
  // The bold thumbnail only suits wide pages (YouTube, LinkedIn).
@@ -83,7 +84,10 @@ export function settleConcepts(raw,{copy={},people='none',history=[],size='insta
    headline:copy.headline||cut(c.headline,110)||'Your headline',
    support:copy.support||cut(c.support,layout==='lesson'?240:160),
    cta:copy.cta||cut(c.cta,30),
-   why:cut(c.why,220)
+   why:cut(c.why,220),
+   // Carousel pages: the art director's points, filled from the owner's own points when it wrote too few.
+   slides:Array.from({length:middle},(_,k)=>{const sl=Array.isArray(c.slides)?c.slides[k]:null;return {title:cut(sl?.title,90)||points[k]||`Point ${k+1}`,body:cut(sl?.body,240)}}),
+   cta_title:cut(c.cta_title,90)
   });
  }
  // Real variety: if all three are full-picture posters, the last one becomes a different kind of page
@@ -112,7 +116,7 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
  const publicJob=({record_type,workspace_id,...j})=>({...j,pictures:(j.pictures||[]).map((p,i)=>p&&p.ext?{url:`/api/v1/studio/jobs/${j.id}/pictures/${i}`,provider:p.provider,model:p.model,quality:p.quality,cost:p.cost}:p)});
 
  async function chatJson(b,system,user,usage){
-  const r=await brain.chat(b,{messages:[{role:'system',content:system},{role:'user',content:user}],maxTokens:3500,timeoutMs:180_000});
+  const r=await brain.chat(b,{messages:[{role:'system',content:system},{role:'user',content:user}],maxTokens:7000,timeoutMs:240_000});
   usage.prompt_tokens+=r.usage.prompt_tokens;usage.completion_tokens+=r.usage.completion_tokens;
   try{return {data:extractJson(r.message.content),model:r.model}}
   catch{
@@ -136,6 +140,7 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
     `Brand: ${cfg.brand_name} (${cfg.handle}). Voice: ${cfg.voice}. ${cfg.niche?'Business: '+cfg.niche+'.':''} ${cfg.style?'Style notes: '+cfg.style+'.':''}`,
     `Brand colours: main ${cfg.accent}${cfg.palette?.length?', also '+cfg.palette.join(', '):''}.`,
     `Size: ${sizeOf(j.size).name} (${sizeOf(j.size).w} x ${sizeOf(j.size).h}).`,
+    (j.pages||1)>1&&j.size!=='youtube-thumbnail'?`Format: a ${j.pages}-page carousel. Page 1 is the cover (your layout and headline). For EACH concept also write "slides": exactly ${j.pages-2} middle pages, each {"title": at most 8 words, "body": 18 to 32 words that actually teach something useful}, building one clear idea per page in a logical order${j.copy.support.includes('|')?' (use the owner\'s points, in order, as the titles)':''}; and "cta_title": the last page's line before the call to action (at most 8 words). The 3 concepts may share the same teaching points, but word them in their own voice.`:'',
     `People: ${j.people==='ai'?'a person should be the hero of the picture':j.people==='mine'?'the owner will add their own photo of a person, so the picture must be an empty setting and the layout must be one of: '+PERSON_LAYOUTS.join(', '):'no people in the picture'}.`,
     `What this design is for: ${j.brief}`,
     `Owner's headline: ${j.copy.headline||'(empty, write one: at most 8 words)'}`,
@@ -145,7 +150,7 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
     looks.length?`Looks this brand used recently (do not repeat these combinations or moods): ${looks.slice(0,12).map(l=>`${l.layout}/${l.fonts}/${l.mood}`).join('; ')}.`:''
    ].filter(Boolean).join('\n');
    const dir=await chatJson(b,directorPrompt(),brief+(j.picture.provider==='kept'?`\nPictures: the owner chose ${j.picture.ids.length} picture(s) they already have, so pick layouts and fonts that suit any strong photograph; picture_prompt can be one short line.`:''),usage);model=dir.model||model;
-   let concepts=settleConcepts(dir.data,{copy:j.copy,people:j.people,history:looks,size:j.size});
+   let concepts=settleConcepts(dir.data,{copy:j.copy,people:j.people,history:looks,size:j.size,pages:j.pages});
    await update(id,x=>{x.step='reviewing';x.concepts=concepts});
    if(j.picture.provider!=='kept')try{
     const rev=await chatJson(b,reviewerPrompt(),brief+'\n\nConcepts:\n'+JSON.stringify(concepts.map(({layout,fonts,mood,picture_prompt,headline,support})=>({layout,fonts,mood,picture_prompt,headline,support}))),usage);
@@ -238,13 +243,15 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
   const brief=s(p.brief,'What the design is for',600,true);
   const copy={headline:s(p.headline,'Headline',110),support:s(p.support,'Supporting line',240),cta:s(p.cta,'Call to action',30),kicker:s(p.kicker,'Small top line',40)};
   if(!SIZES.some(x=>x.id===p.size))throw new InputError('Choose a size from the list.');
+  const pages=p.pages===undefined?1:Number(p.pages);
+  if(![1,3,5,7].includes(pages))throw new InputError('pages must be 1, 3, 5 or 7.');
   const people=p.people===undefined?'none':p.people;
   if(!['none','ai','mine'].includes(people))throw new InputError('people must be none, ai or mine.');
   const pic=p.picture&&typeof p.picture==='object'?p.picture:{};
   if(pic.provider==='kept'){
    const ids=Array.isArray(pic.ids)?[...new Set(pic.ids.map(String))]:[];
    if(ids.length<1||ids.length>3||!ids.every(x=>ID.test(x)))throw new InputError('Choose 1 to 3 of your kept pictures.');
-   return {record_type:'studio_job',id:randomUUID(),workspace_id:ws,status:'queued',step:'queued',brief,copy,size:p.size,people,picture:{provider:'kept',ids},concepts:[],pictures:[],created_at:now(),updated_at:now()};
+   return {record_type:'studio_job',id:randomUUID(),workspace_id:ws,status:'queued',step:'queued',brief,copy,size:p.size,pages,people,picture:{provider:'kept',ids},concepts:[],pictures:[],created_at:now(),updated_at:now()};
   }
   const avail=imageTools.available();
   const provider=pic.provider===undefined?(['fal','openai','pollinations'].find(x=>avail.includes(x))):String(pic.provider);
@@ -260,7 +267,7 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
    if(!imageTools.models().includes(picture.model))throw new InputError(`Picture model must be one of: ${imageTools.models().join(', ')}.`);
    if(!imageTools.qualities().includes(picture.quality))throw new InputError('Picture quality must be low, medium or high.');
   }
-  return {record_type:'studio_job',id:randomUUID(),workspace_id:ws,status:'queued',step:'queued',brief,copy,size:p.size,people,picture,concepts:[],pictures:[],created_at:now(),updated_at:now()};
+  return {record_type:'studio_job',id:randomUUID(),workspace_id:ws,status:'queued',step:'queued',brief,copy,size:p.size,pages,people,picture,concepts:[],pictures:[],created_at:now(),updated_at:now()};
  }
 
  async function handle(req,res,url,ctx){

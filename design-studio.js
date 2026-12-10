@@ -5,7 +5,7 @@
 const DesignStudio=(()=>{
  const {esc,api,toast}=App;
  const PEOPLE_FRONT=['cover','behind','thumbnail'];
- const S={opt:null,pics:null,lib:null,form:{brief:'',headline:'',support:'',cta:'',kicker:'',size:'instagram-post',people:'none',provider:'',model:'',falModel:'',quality:'medium',keptIds:[]},kept:[],photo:null,job:null,results:[],jobs:[],msg:''};
+ const S={opt:null,pics:null,lib:null,form:{brief:'',headline:'',support:'',cta:'',kicker:'',size:'instagram-post',people:'none',provider:'',model:'',falModel:'',quality:'medium',keptIds:[],pages:5},kept:[],photo:null,job:null,results:[],jobs:[],msg:''};
  let host=null,poll=0,seq=0;
 
  const sizeOf=id=>S.opt.sizes.find(s=>s.id===id)||S.opt.sizes[0];
@@ -49,7 +49,7 @@ const DesignStudio=(()=>{
 
  function formHtml(){
   const f=S.form,svc=S.opt.picture_services;
-  const chips=(name,list,cur)=>list.map(([id,l])=>`<button class="chip" data-${name}="${id}" aria-pressed="${id===cur}">${esc(l)}</button>`).join('');
+  const chips=(name,list,cur)=>list.map(([id,l])=>`<button class="chip" data-${name}="${id}" aria-pressed="${String(id)===String(cur)}">${esc(l)}</button>`).join('');
   return `<div class="ds-form">
    <div class="ds-f"><label for="dsBrief">What is this design for?</label><textarea id="dsBrief" rows="3" maxlength="600" placeholder="e.g. Launch post for our new 6-week bookkeeping course for small business owners. Calm, trustworthy, premium.">${esc(f.brief)}</textarea></div>
    <div class="ds-row">
@@ -61,6 +61,7 @@ const DesignStudio=(()=>{
     <div class="ds-f"><label for="dsCta">Call to action <small>(optional)</small></label><input id="dsCta" maxlength="30" value="${esc(f.cta)}" placeholder="e.g. Join the class"></div>
    </div>
    <div class="ds-f"><label>Size</label><div class="ds-chips">${chips('size',S.opt.sizes.map(s=>[s.id,s.name]),f.size)}</div></div>
+   ${f.size==='youtube-thumbnail'?'':`<div class="ds-f"><label>Pages <small>(a carousel: cover, one page per point, then your call to action)</small></label><div class="ds-chips">${chips('pages',[[1,'1 page'],[3,'3 pages'],[5,'5 pages'],[7,'7 pages']],f.pages)}</div>${f.pages>1?'<p class="hint">The inside pages reuse this run\'s pictures, so a carousel costs the same as a single post.</p>':''}</div>`}
    <div class="ds-f"><label>People</label><div class="ds-chips">${chips('people',[['none','No people'],['ai','A person made by AI'],['mine','My own photo']],f.people)}</div>
     ${f.people==='mine'?`<div class="ds-photo">${S.photo?`<span class="ds-cut"><img src="${S.photo.src}" alt="Your cut-out photo"></span><button class="btn-light" data-act="nophoto">Remove</button>`:`<input type="file" id="dsPhoto" accept="image/*"><small>The background is removed for you, and you are placed in front of the title.</small>`}</div>`:''}
     ${f.people==='ai'?'<p class="hint">On cover, title-behind and thumbnail layouts the person steps in front of the headline.</p>':''}</div>
@@ -89,7 +90,7 @@ const DesignStudio=(()=>{
   if(!S.results.length)return '';
   const paid=S.job?.picture?.provider&&S.job.picture.provider!=='kept';
   return `${paid?'<p class="ds-keep">All 3 pictures are kept in <a href="#pictures">My pictures</a>. Use them again any time for free.</p>':''}<div class="ds-results">${S.results.map((r,i)=>`<article class="ds-opt">
-   <div class="ds-prev" data-prev="${i}"></div>
+   <div><div class="ds-prev" data-prev="${i}"></div>${r.design&&r.design.pages.length>1?`<div class="ds-pager"><button class="btn-light" data-pg="${i}" data-d="-1" aria-label="Previous page" ${r.page?'':'disabled'}>‹</button><span>Page ${(r.page||0)+1} of ${r.design.pages.length}</span><button class="btn-light" data-pg="${i}" data-d="1" aria-label="Next page" ${(r.page||0)<r.design.pages.length-1?'':'disabled'}>›</button></div>`:''}</div>
    <div class="ds-meta"><b>Option ${i+1} · ${esc(layoutName(r.layout))}</b><small>${esc(pairName(r.fonts))}${r.concept.mood?' · '+esc(r.concept.mood):''}</small>
     ${r.concept.why?`<p>${esc(r.concept.why)}</p>`:''}${r.concept.review?`<p class="ds-rev">Quality check${r.concept.score?` ${r.concept.score}/10`:''}: ${esc(r.concept.review)}</p>`:''}${r.note?`<p class="ds-rev">${esc(r.note)}</p>`:''}
     <div class="ds-actions"><button class="btn-maroon" data-open="${i}">Open in editor</button><button class="btn-light" data-swap="${i}" title="Free: same picture, different layout">Another layout</button><button class="btn-light" data-font="${i}" title="Free: different fonts">Other fonts</button></div></div></article>`).join('')}</div>`;
@@ -113,12 +114,14 @@ const DesignStudio=(()=>{
    const b=e.target.closest('button');if(!b)return;
    const f=S.form;
    if(b.dataset.size){f.size=b.dataset.size;return draw()}
+   if(b.dataset.pages){f.pages=Number(b.dataset.pages);return draw()}
    if(b.dataset.people){f.people=b.dataset.people;return draw()}
    if(b.dataset.prov){f.provider=b.dataset.prov;return draw()}
    if(b.dataset.kpick){const id=b.dataset.kpick,i=f.keptIds.indexOf(id);if(i>=0)f.keptIds.splice(i,1);else if(f.keptIds.length<3)f.keptIds.push(id);else return msg('Pick up to 3 pictures.');msg('');return draw()}
    if(b.dataset.act==='nophoto'){S.photo=null;return draw()}
    if(b.id==='dsGo')return create();
    if(b.dataset.open)return open(Number(b.dataset.open));
+   if(b.dataset.pg){const r=S.results[+b.dataset.pg];if(r?.design){r.page=Math.max(0,Math.min(r.design.pages.length-1,(r.page||0)+Number(b.dataset.d)));side()}return}
    if(b.dataset.swap)return swap(Number(b.dataset.swap),'layout');
    if(b.dataset.font)return swap(Number(b.dataset.font),'fonts');
    if(b.dataset.load){S.job=await api('/studio/jobs/'+b.dataset.load);S.results=[];draw();return build()}
@@ -142,7 +145,7 @@ const DesignStudio=(()=>{
   if(f.provider==='kept'&&!f.keptIds.length)return msg('Pick 1 to 3 of your kept pictures first.');
   const go=host.querySelector('#dsGo');go.disabled=true;msg('');
   try{
-   S.job=await api('/studio/jobs',{method:'POST',body:{brief:f.brief,headline:f.headline,support:f.support,cta:f.cta,kicker:f.kicker,size:f.size,people:f.people,picture:f.provider==='kept'?{provider:'kept',ids:f.keptIds}:f.provider==='fal'?{provider:'fal',model:f.falModel}:f.provider==='openai'?{provider:'openai',model:f.model,quality:f.quality}:{provider:f.provider}}});
+   S.job=await api('/studio/jobs',{method:'POST',body:{brief:f.brief,headline:f.headline,support:f.support,cta:f.cta,kicker:f.kicker,size:f.size,pages:f.size==='youtube-thumbnail'?1:f.pages,people:f.people,picture:f.provider==='kept'?{provider:'kept',ids:f.keptIds}:f.provider==='fal'?{provider:'fal',model:f.falModel}:f.provider==='openai'?{provider:'openai',model:f.model,quality:f.quality}:{provider:f.provider}}});
    S.results=[];S.jobs=[S.job,...S.jobs];draw();watch();
   }catch(e){msg(e.message);go.disabled=false}
  }
@@ -159,12 +162,12 @@ const DesignStudio=(()=>{
 
  // ----- Pictures: fetched from the studio, then shrunk to the design format's limit (1.3 MB) in the browser.
  const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(Error('That picture could not be opened.'));i.src=src});
- async function squeeze(img,max=1600){
+ async function squeeze(img,max=1600,limit=1_300_000){
   for(let m=max,q=.86;m>=320;){
    const k=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
    let out=c.toDataURL('image/webp',q);if(!out.startsWith('data:image/webp'))out=c.toDataURL('image/png');
-   if(out.length<1_300_000)return {src:out,w:c.width,h:c.height};
+   if(out.length<limit)return {src:out,w:c.width,h:c.height};
    if(q>.56)q-=.1;else m=Math.round(m*.82);
   }
   throw Error('That picture is too large.');
@@ -201,9 +204,16 @@ const DesignStudio=(()=>{
  }
 
  const brandOf=()=>{const c=S.opt.brand||{},pal=(c.palette||[]).filter(x=>x.toLowerCase()!==String(c.accent).toLowerCase());return {accent:c.accent||'#FA754E',accent2:pal[0]||'#54B77D',handle:c.handle||''}};
- async function render(r){
-  const c=r.concept,b=brandOf();
-  const d=S.lib.compose({layout:r.layout,fonts:r.fonts,size:S.job.size,copy:{kicker:c.kicker,headline:c.headline,support:c.support,cta:c.cta,handle:b.handle},accent:b.accent,accent2:b.accent2,picture:r.picture?.src||null,person:r.person||null,overlay:c.overlay,side:c.side,bake:true});
+ // Smaller copies of this run's pictures for the inside pages, so a 7-page carousel stays well inside the design size limit.
+ async function smallOf(r){if(!r.picture)return null;if(!r.small){try{r.small=await squeeze(await loadImg(r.picture.src),1200,420_000)}catch{r.small=null}}return r.small}
+ async function render(r,list=S.results){
+  const c=r.concept,b=brandOf(),pages=S.job.pages||1,carousel=pages>1&&S.job.size!=='youtube-thumbnail';
+  let pool=[];
+  if(carousel){const own=list.indexOf(r),all=[];for(const x of list)all.push(await smallOf(x));pool=[...all.slice(Math.max(0,own)),...all.slice(0,Math.max(0,own))].filter(Boolean)}
+  // On a carousel the points live on the inside pages, so the cover keeps only a short supporting line.
+  const support=carousel&&c.support.includes('|')?'':c.support;
+  const d=S.lib.composeCarousel({layout:r.layout,fonts:r.fonts,size:S.job.size,pages:carousel?pages:1,slides:c.slides||[],ctaTitle:c.cta_title,pool,copy:{kicker:c.kicker,headline:c.headline,support,cta:c.cta,handle:b.handle},accent:b.accent,accent2:b.accent2,picture:r.picture?.src||null,person:r.person||null,overlay:c.overlay,side:c.side,bake:true});
+  r.page=Math.min(r.page||0,d.pages.length-1);
   if(d.fades&&r.picture&&d.pages[0].pageImage){try{d.pages[0].pageImage=await bake(r.picture,d.fades)}catch{}}
   r.design=d;return d;
  }
@@ -219,7 +229,7 @@ const DesignStudio=(()=>{
    out.push(r);
   }
   if(!host||my!==seq)return;
-  for(const r of out)await render(r);
+  for(const r of out)await render(r,out);
   if(!host||my!==seq)return;
   S.results=out;side();
   // People: your own photo, or the AI person cut out of its own picture so they step in front of the title.
@@ -230,7 +240,7 @@ const DesignStudio=(()=>{
    }catch(e){r.note='The person could not be lifted in front of the title this time, so the picture is used as it is.'}
    if(!host||my!==seq)return;
   }
-  for(const r of out)if(r.person)await render(r);
+  for(const r of out)if(r.person)await render(r,out);
   if(host&&my===seq)side();
  }
 
@@ -242,7 +252,7 @@ const DesignStudio=(()=>{
    const pr=App.preset(r.design.platform);if(!pr)continue;
    const d={...r.design,ratio:pr.ratio,size:{w:pr.w,h:pr.h},brand:{name:'GSN',handle:'GSN'}};
    box.style.aspectRatio=pr.ratio;box.innerHTML='<div class="ds-inner"></div>';
-   try{await KitHost.mount(box.firstChild,KitHost.pageHtml(d,0))}catch{}
+   try{await KitHost.mount(box.firstChild,KitHost.pageHtml(d,r.page||0))}catch{}
    if(my!==seq)return;
   }
  }
