@@ -108,3 +108,35 @@ test('fal pictures: right model, shape and key; price shown; unknown models refu
  assert.match(n.cost,/\$0\.15/);
  await assert.rejects(t.generate({prompt:'x y z',provider:'fal',model:'dalle'},{ws:'main'}),/model must be one of/);
 });
+
+test('pictures are kept: reused for free in a new run, survive deleting the run, and own photos can be added',async()=>{
+ const dir=await mkdtemp(path.join(process.cwd(),'.gsn-test-'));let calls=0;
+ const aiServer=http.createServer(async(q,s)=>{let b='';for await(const c of q)b+=c;calls++;const sys=JSON.parse(b).messages[0].content;
+  const content=/art director/.test(sys)?JSON.stringify({concepts:[{layout:'cover',fonts:'bodoni',picture_prompt:'A calm studio with long window light and linen textures on a wooden table'},{layout:'giant',fonts:'anton'},{layout:'luxury',fonts:'cinzel'}]}):JSON.stringify({reviews:[]});
+  s.writeHead(200,{'content-type':'application/json'});s.end(JSON.stringify({choices:[{message:{content}}],usage:{prompt_tokens:10,completion_tokens:10}}))});
+ const aiUrl=(await listen(aiServer))+'/v1';let painted=0;
+ const fakeFetch=async(url,o)=>{if(String(url).startsWith('https://image.pollinations.ai/')){painted++;return new Response(PNG,{status:200})}return fetch(url,o)};
+ const api=createV1({dataDir:dir,token:'agent-token-abc',fetchImpl:fakeFetch,publishEnv:{AGENT_AI_URL:aiUrl,AGENT_AI_KEY:'k',AGENT_AI_MODELS:'m:0:0',AGENT_AI_BILLING:'subscription'}});
+ const server=http.createServer((q,s)=>api.handle(q,s,new URL(q.url,'http://localhost')));const base=(await listen(server))+'/api/v1';
+ const h={'content-type':'application/json',authorization:'Bearer agent-token-abc'};
+ const post=(p,b)=>fetch(base+p,{method:'POST',headers:h,body:JSON.stringify(b)});
+ const wait=id=>until(async()=>{const j=await (await fetch(base+'/studio/jobs/'+id,{headers:h})).json();return ['done','failed'].includes(j.status)&&j});
+ try{
+  const first=await (await post('/studio/jobs',{brief:'Launch',size:'instagram-post',picture:{provider:'pollinations'}})).json();
+  assert.equal((await wait(first.id)).status,'done');assert.equal(painted,3);
+  let kept=(await (await fetch(base+'/pictures',{headers:h})).json()).pictures;assert.equal(kept.length,3);
+  assert.equal((await fetch(base+'/studio/jobs/'+first.id,{method:'DELETE',headers:h})).status,200);
+  kept=(await (await fetch(base+'/pictures',{headers:h})).json()).pictures;assert.equal(kept.length,3,'deleting a run keeps its pictures');
+  assert.equal((await fetch(base+kept[0].url.replace('/api/v1',''),{headers:h})).status,200);
+  const opt=await (await fetch(base+'/studio/options',{headers:h})).json();assert.equal(opt.kept,3);
+  const before=calls;
+  const again=await (await post('/studio/jobs',{brief:'Second post',size:'instagram-square',picture:{provider:'kept',ids:[kept[1].id]}})).json();
+  const done=await wait(again.id);assert.equal(done.status,'done',done.error);
+  assert.equal(painted,3,'no new pictures painted');assert.equal(calls-before,1,'only the art director runs');
+  assert.ok(done.pictures.every(p=>p.provider==='kept'&&/Free/.test(p.cost)));
+  assert.equal((await post('/studio/jobs',{brief:'x',size:'instagram-post',picture:{provider:'kept',ids:[]}})).status,400);
+  const own=await post('/pictures',{image:'data:image/png;base64,'+PNG.toString('base64'),name:'me.png'});assert.equal(own.status,201);
+  assert.equal((await fetch(base+'/pictures/'+kept[2].id,{method:'DELETE',headers:h})).status,200);
+  assert.equal((await (await fetch(base+'/pictures',{headers:h})).json()).pictures.length,3);
+ }finally{server.close();aiServer.close();api.close?.();await rm(dir,{recursive:true,force:true})}
+});

@@ -137,10 +137,10 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
     `Owner's kicker: ${j.copy.kicker||'(empty)'}`,
     looks.length?`Looks this brand used recently (do not repeat these combinations or moods): ${looks.slice(0,12).map(l=>`${l.layout}/${l.fonts}/${l.mood}`).join('; ')}.`:''
    ].filter(Boolean).join('\n');
-   const dir=await chatJson(b,directorPrompt(),brief,usage);model=dir.model||model;
+   const dir=await chatJson(b,directorPrompt(),brief+(j.picture.provider==='kept'?`\nPictures: the owner chose ${j.picture.ids.length} picture(s) they already have, so pick layouts and fonts that suit any strong photograph; picture_prompt can be one short line.`:''),usage);model=dir.model||model;
    let concepts=settleConcepts(dir.data,{copy:j.copy,people:j.people,history:looks,size:j.size});
    await update(id,x=>{x.step='reviewing';x.concepts=concepts});
-   try{
+   if(j.picture.provider!=='kept')try{
     const rev=await chatJson(b,reviewerPrompt(),brief+'\n\nConcepts:\n'+JSON.stringify(concepts.map(({layout,fonts,mood,picture_prompt,headline,support})=>({layout,fonts,mood,picture_prompt,headline,support}))),usage);
     for(const r of Array.isArray(rev.data?.reviews)?rev.data.reviews:[]){
      const c=concepts[Number(r.index)];if(!c)continue;
@@ -151,14 +151,20 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
    const spend=costOf(usage,b.price);await brain.record(ws,b,spend);
    await update(id,x=>{x.step='pictures';x.concepts=concepts;x.pictures=[null,null,null]});
    const size=sizeOf(j.size);
+   if(j.picture.provider==='kept'){
+    // Pictures you already have: nothing is painted and nothing is charged.
+    const ids=j.picture.ids;
+    for(let i=0;i<concepts.length;i++){const k=ids[i%ids.length];let r=null;try{r=await load(k)}catch{}
+     await update(id,x=>{x.pictures[i]=r&&r.record_type==='kept_picture'?{pic:r.id,ext:r.ext,type:r.type,provider:'kept',model:r.model,cost:'Free: a picture you already have.'}:{error:'That kept picture was deleted.'}})}
+   }else
    // Pictures one after another, so a slow free service never runs three at once.
    for(let i=0;i<concepts.length;i++){
     try{
      const pic=await imageTools.generate({prompt:pictureprompt(concepts[i],j.size,j.people),aspect:size.picture,provider:j.picture.provider,model:j.picture.model,quality:j.picture.quality,purpose:'picture'},{ws});
      const m=pic.image.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);if(!m)throw new Error('The picture came back in a format the studio cannot use.');
      const ext=m[1]==='jpeg'?'jpg':m[1];
-     await writeFile(file(`${id}-pic-${i}`,ext),Buffer.from(m[2],'base64'),{mode:0o600});
-     await update(id,x=>{x.pictures[i]={ext,type:'image/'+m[1],provider:pic.provider,model:pic.model,quality:pic.quality,cost:pic.cost}});
+     const kept=await keep(ws,{bytes:Buffer.from(m[2],'base64'),ext,type:'image/'+m[1],provider:pic.provider,model:pic.model,cost:pic.cost,prompt:concepts[i].picture_prompt,job_id:id,aspect:size.picture});
+     await update(id,x=>{x.pictures[i]={pic:kept.id,ext,type:'image/'+m[1],provider:pic.provider,model:pic.model,quality:pic.quality,cost:pic.cost}});
     }catch(e){await update(id,x=>{x.pictures[i]={error:cut(e.message,300)}})}
    }
    await remember(ws,concepts);
@@ -171,10 +177,49 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
   }
  }
 
+ // ----- My pictures: every picture you paid for (and photos you add) is kept, so it can be used again for free.
+ async function keep(ws,{bytes,ext,type,provider='upload',model='',cost='',prompt='',job_id,aspect,fileKey,name=''}){
+  const rec={record_type:'kept_picture',id:randomUUID(),workspace_id:ws,ext,type,provider,model:cut(model,60),cost:cut(cost,200),prompt:cut(prompt,700),name:cut(name,80),job_id,aspect,bytes:bytes?bytes.length:undefined,created_at:now()};
+  rec.file=fileKey||rec.id;
+  if(bytes)await writeFile(file(rec.file,ext),bytes,{mode:0o600});
+  await serial(()=>save(rec.id,rec));return rec;
+ }
+ const publicPic=({record_type,workspace_id,file:_f,...k})=>({...k,url:`/api/v1/pictures/${k.id}/file`});
+ async function picturesApi(req,res,url,ws){
+  if(url.pathname==='/api/v1/pictures'&&req.method==='GET'){
+   const all=(await list('kept_picture')).filter(k=>inWs(k,ws)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+   json(res,200,{pictures:all.map(publicPic)});return true;
+  }
+  if(url.pathname==='/api/v1/pictures'&&req.method==='POST'){
+   const p=await body(req);const m=typeof p.image==='string'&&p.image.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+   if(!m)throw new InputError('Send a PNG, JPG or WebP picture.');
+   const bytes=Buffer.from(m[2],'base64');if(bytes.length>12e6)throw new InputError('That picture is too large (12 MB at most).',413);
+   const rec=await keep(ws,{bytes,ext:m[1]==='jpeg'?'jpg':m[1],type:'image/'+m[1],provider:'upload',name:typeof p.name==='string'?p.name:'',cost:'Your own picture.'});
+   json(res,201,publicPic(rec));return true;
+  }
+  const k=url.pathname.match(/^\/api\/v1\/pictures\/([a-f0-9-]{36})(\/file)?$/);
+  if(!k)return false;
+  let r=null;try{r=await load(k[1])}catch{}
+  if(r?.record_type!=='kept_picture'||!inWs(r,ws))throw new InputError('Picture not found.',404);
+  if(k[2]&&req.method==='GET'){const bytes=await readFile(file(r.file,r.ext));res.writeHead(200,{'Content-Type':r.type,'Cache-Control':'private, max-age=86400','Content-Length':bytes.length});res.end(bytes);return true}
+  if(!k[2]&&req.method==='DELETE'){await unlink(file(r.file,r.ext)).catch(()=>{});await unlink(file(r.id)).catch(()=>{});json(res,200,{deleted:true});return true}
+  throw new InputError('Not found.',404);
+ }
+ // Runs made before My pictures existed: their pictures are added to My pictures once.
+ async function adoptOld(){
+  for(const j of await list('studio_job')){
+   if(j.kept_adopted||!Array.isArray(j.pictures))continue;
+   const ids=[];
+   for(let i=0;i<j.pictures.length;i++){const p=j.pictures[i];if(p?.ext&&!p.pic){const r=await keep(j.workspace_id||'main',{ext:p.ext,type:p.type,provider:p.provider,model:p.model,cost:p.cost,prompt:j.concepts?.[i]?.picture_prompt,job_id:j.id,fileKey:`${j.id}-pic-${i}`});ids[i]=r.id}}
+   await update(j.id,x=>{x.kept_adopted=true;ids.forEach((v,i)=>{if(v)x.pictures[i].pic=v})}).catch(()=>{});
+  }
+ }
+
  const inFlight=new Set();
  function submit(id,ws){if(inFlight.has(id))return;inFlight.add(id);queue.add(ws,()=>work(id,ws)).catch(()=>{}).finally(()=>inFlight.delete(id))}
  /** After a restart: closes runs that were cut off, and starts waiting ones. */
  async function resume(){
+  await adoptOld().catch(()=>{});
   for(const j of await list('studio_job')){
    if(j.status==='working')await update(j.id,x=>{x.status='failed';x.error='The studio restarted while this was running. Press Create to try again.'}).catch(()=>{});
    else if(j.status==='queued')submit(j.id,j.workspace_id||'main');
@@ -189,6 +234,11 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
   const people=p.people===undefined?'none':p.people;
   if(!['none','ai','mine'].includes(people))throw new InputError('people must be none, ai or mine.');
   const pic=p.picture&&typeof p.picture==='object'?p.picture:{};
+  if(pic.provider==='kept'){
+   const ids=Array.isArray(pic.ids)?[...new Set(pic.ids.map(String))]:[];
+   if(ids.length<1||ids.length>3||!ids.every(x=>ID.test(x)))throw new InputError('Choose 1 to 3 of your kept pictures.');
+   return {record_type:'studio_job',id:randomUUID(),workspace_id:ws,status:'queued',step:'queued',brief,copy,size:p.size,people,picture:{provider:'kept',ids},concepts:[],pictures:[],created_at:now(),updated_at:now()};
+  }
   const avail=imageTools.available();
   const provider=pic.provider===undefined?(['fal','openai','pollinations'].find(x=>avail.includes(x))):String(pic.provider);
   if(!provider||!avail.includes(provider))throw new InputError(avail.length?`That picture service is not set up. Choose: ${avail.join(' or ')}.`:'No picture service is set up on this server yet. See docs/IMAGE-GENERATION.md.',400);
@@ -208,13 +258,15 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
 
  async function handle(req,res,url,ctx){
   const ws=ctx.ws||'main';
+  if(url.pathname==='/api/v1/pictures'||url.pathname.startsWith('/api/v1/pictures/'))return picturesApi(req,res,url,ws);
   if(!url.pathname.startsWith('/api/v1/studio/'))return false;
   if(url.pathname==='/api/v1/studio/options'&&req.method==='GET'){
    const b=await brain.resolveFor(ws);
-   json(res,200,{layouts:LAYOUTS,font_pairs:FONT_PAIRS,sizes:SIZES,brain:b?{on:true,label:b.label,subscription:b.billing==='subscription'}:{on:false},picture_services:imageTools.available(),brand:await getConfig(ws).then(c=>({accent:c.accent,palette:c.palette,handle:c.handle,brand_name:c.brand_name})),recent:(await history(ws)).slice(0,9)});return true;
+   json(res,200,{layouts:LAYOUTS,font_pairs:FONT_PAIRS,sizes:SIZES,brain:b?{on:true,label:b.label,subscription:b.billing==='subscription'}:{on:false},picture_services:imageTools.available(),kept:(await list('kept_picture')).filter(k=>inWs(k,ws)).length,brand:await getConfig(ws).then(c=>({accent:c.accent,palette:c.palette,handle:c.handle,brand_name:c.brand_name})),recent:(await history(ws)).slice(0,9)});return true;
   }
   if(url.pathname==='/api/v1/studio/jobs'&&req.method==='POST'){
    const rec=readJob(await body(req),ws);
+   if(rec.picture.provider==='kept')for(const k of rec.picture.ids){let r=null;try{r=await load(k)}catch{}if(r?.record_type!=='kept_picture'||!inWs(r,ws))throw new InputError('One of those kept pictures is not in My pictures any more.',404)}
    if(!await brain.resolveFor(ws))throw new InputError('Switch on the AI brain in Settings first. The art director needs it.',400);
    const busy=(await list('studio_job')).filter(j=>inWs(j,ws)&&['queued','working'].includes(j.status)).length;
    if(busy>=3)throw new InputError('Three design runs are already going. Wait for one to finish.',429);
@@ -231,13 +283,13 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
   if(j.record_type!=='studio_job'||!inWs(j,ws))throw new InputError('Design run not found.',404);
   if(m[2]!==undefined&&req.method==='GET'){
    const p=j.pictures?.[Number(m[2])];if(!p?.ext)throw new InputError('That picture is not ready.',404);
-   const bytes=await readFile(file(`${j.id}-pic-${m[2]}`,p.ext));
+   const bytes=await readFile(file(p.pic||`${j.id}-pic-${m[2]}`,p.ext));
    res.writeHead(200,{'Content-Type':p.type,'Cache-Control':'private, max-age=86400','Content-Length':bytes.length});res.end(bytes);return true;
   }
   if(m[2]===undefined&&req.method==='GET'){json(res,200,publicJob(j));return true}
   if(m[2]===undefined&&req.method==='DELETE'){
    if(j.status==='working'||j.status==='queued')throw new InputError('Wait for this run to finish before deleting it.',409);
-   for(let i=0;i<3;i++){const p=j.pictures?.[i];if(p?.ext)await unlink(file(`${j.id}-pic-${i}`,p.ext)).catch(()=>{})}
+   // The pictures stay in My pictures; only the run itself is removed.
    await unlink(file(j.id)).catch(()=>{});json(res,200,{deleted:true});return true;
   }
   throw new InputError('Not found.',404);
