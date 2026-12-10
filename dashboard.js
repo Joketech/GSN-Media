@@ -39,9 +39,9 @@ const Dashboard=(()=>{
   pollTimer=setTimeout(pollJobs,6000);
  }
  // The side menu, grouped by what you are doing. Each feature keeps its own tab; groups only get tabs once they are built.
- const navGroups=[['',[['dashboard','home','Home']]],['Plan',[['ideas','ideas','Ideas']]],['Create',[['design','magic','Design studio'],['templates','templates','Templates'],['designs','designs','My designs']]],['Publish',[['schedule','calendar','Schedule']]],['Studio',[['agents','agents','Agents'],['people','users','People'],['team','team','Team'],['settings','brand','Settings']]]];
+ const navGroups=[['',[['dashboard','home','Home']]],['Plan',[['ideas','ideas','Ideas']]],['Create',[['design','magic','Design studio'],['pictures','image','My pictures'],['templates','templates','Templates'],['designs','designs','My designs']]],['Publish',[['schedule','calendar','Schedule']]],['Studio',[['agents','agents','Agents'],['people','users','People'],['team','team','Team'],['settings','brand','Settings']]]];
  const navItems=navGroups.flatMap(g=>g[1]);
- const titles={dashboard:'Dashboard',ideas:'Ideas',design:'Design studio',templates:'Templates',ugc:'UGC collection',designs:'My designs',agents:'Agents',schedule:'Schedule',people:'People',team:'Team',settings:'Settings'};
+ const titles={dashboard:'Dashboard',ideas:'Ideas',design:'Design studio',pictures:'My pictures',templates:'Templates',ugc:'UGC collection',designs:'My designs',agents:'Agents',schedule:'Schedule',people:'People',team:'Team',settings:'Settings'};
  const statusText={draft:'Draft',review:'In review',approved:'Approved'};
 
  // Motion switch: turns every animation and light off (rain, robots, scrolling templates) and back on. Animation is on by default; the switch remembers your choice.
@@ -292,7 +292,7 @@ const Dashboard=(()=>{
   Library.dispose();libObserver?.disconnect();
   if(refresh||ui.view==='designs'||ui.view==='agents'){try{await App.loadDesigns()}catch(e){toast(e.message)}}
   const view=$('#view');
-  view.innerHTML=ui.view==='templates'?libraryHtml():ui.view==='designs'?designsHtml():ui.view==='agents'?agentsHtml():ui.view==='schedule'?Schedule.html(ui.schedTab||'Calendar'):ui.view==='team'?Team.html():ui.view==='settings'?configHtml():ui.view==='people'?People.html():ui.view==='ideas'?Ideas.html():ui.view==='design'?DesignStudio.html():ui.view==='ugc'?ugcHtml():dashboardHtml();
+  view.innerHTML=ui.view==='templates'?libraryHtml():ui.view==='designs'?designsHtml():ui.view==='agents'?agentsHtml():ui.view==='schedule'?Schedule.html(ui.schedTab||'Calendar'):ui.view==='team'?Team.html():ui.view==='settings'?configHtml():ui.view==='people'?People.html():ui.view==='ideas'?Ideas.html():ui.view==='design'?DesignStudio.html():ui.view==='pictures'?MyPictures.html():ui.view==='ugc'?ugcHtml():dashboardHtml();
   $('#osPath').textContent='/'+ui.view;
   $$('.rail [data-nav]').forEach(b=>b.classList.toggle('on',b.dataset.nav===(ui.view==='ugc'?'templates':ui.view)));
   document.title=`GSN Media · ${titles[ui.view]}`;
@@ -306,6 +306,7 @@ const Dashboard=(()=>{
   if(ui.view==='people')People.mount($('#ppHost'));
   if(ui.view==='ideas')Ideas.mount($('#ideasHost'));
   if(ui.view==='design')DesignStudio.mount($('#dsHost'));else DesignStudio.stop();
+  if(ui.view==='pictures')MyPictures.mount($('#mpHost'));else MyPictures.stop();
  }
  async function show(view){
   ui.view=view;ui.shown=12;

@@ -1259,10 +1259,11 @@ const Editor=(()=>{
   }catch(error){if(body.isConnected)body.querySelector('#ugcPictureCount').textContent=error.message;}
  }
  function toolUploads(body){
-  body.innerHTML=`<p class="hint">Photos are saved with the design on the server.</p><label class="ed-drop"><input type="file" accept="image/*,.jfif,.avif,.webp,.svg" multiple hidden id="edFile">${icon('upload')}<b>Upload images</b><small>PNG, JPG, WebP, GIF, SVG or AVIF</small></label><button class="btn-light" id="edLib">Browse GSN pictures</button><div class="ed-ugrid" id="edUg"></div>`;
+  body.innerHTML=`<p class="hint">Photos are saved with the design on the server.</p><label class="ed-drop"><input type="file" accept="image/*,.jfif,.avif,.webp,.svg" multiple hidden id="edFile">${icon('upload')}<b>Upload images</b><small>PNG, JPG, WebP, GIF, SVG or AVIF</small></label><button class="btn-light" id="edLib">Browse GSN pictures</button><button class="btn-light" id="edMine" type="button">My pictures</button><div class="ed-ugrid" id="edUg"></div>`;
   const draw=()=>{$('#edUg').innerHTML=uploads.map((u,i)=>`<div class="ed-up"><img src="${u}" alt="Upload ${i+1}" draggable="true" data-dragup="${i}" title="Drag onto the page"><div><button data-up="el" data-i="${i}">Add to page</button><button data-up="bg" data-i="${i}">Set as image</button><button data-up="del" data-i="${i}">Delete</button></div></div>`).join('')+(uploads.length?'<button class="btn-light" data-up="clear" style="grid-column:1/3">Delete all uploads</button>':'')};
   $('#edFile').onchange=async e=>{for(const f of e.target.files){try{addUpload(await compress(f))}catch(err){toast(err.message)}}e.target.value='';draw()};
   $('#edLib').onclick=()=>libraryPick(u=>{uploads.unshift(u);draw()});
+  $('#edMine').onclick=()=>minePick(async p=>{try{const r=await fetch(p.url,{headers:App.wsHeaders()});if(!r.ok)throw Error();const b=await r.blob();addUpload(await compress(new File([b],'picture',{type:b.type})));draw()}catch{toast('That picture could not be loaded.')}});
   draw();
  }
  // GSN picture library: every picture (photos, 3D agency, metaphors, comic characters) can be placed on a page or in a slot. A picked cell is cropped to its own
@@ -1271,6 +1272,15 @@ const Editor=(()=>{
   const img=new Image();img.src=p.file;await img.decode();const cell=img.naturalWidth*100/parseFloat(p.size);const [px,py]=p.position.split(' ').map(parseFloat);
   const sx=px/100*(img.naturalWidth-cell),sy=py/100*(img.naturalHeight-cell),c=document.createElement('canvas');c.width=c.height=900;
   c.getContext('2d').drawImage(img,sx,sy,cell,cell,0,0,900,900);return c.toDataURL('image/jpeg',.9);
+ }
+ // Pictures kept from the Design studio (and photos added in My pictures): free to use again.
+ async function minePick(done){
+  let list=[];try{list=(await App.api('/pictures')).pictures}catch(e){return toast(e.message)}
+  if(!list.length)return toast('No kept pictures yet. Pictures made in the Design studio appear in My pictures.');
+  const d=document.createElement('dialog');d.className='ed-lib';
+  d.innerHTML=`<header><h2>My pictures</h2><form method="dialog"><button aria-label="Close">×</button></form></header><div class="ed-lib-grid">${list.map((p,i)=>`<button data-i="${i}"><span style="background-image:url('${p.url}');background-size:cover;background-position:center"></span><b>${esc(p.name||'Kept picture')}</b></button>`).join('')}</div>`;
+  d.querySelector('.ed-lib-grid').onclick=e=>{const b=e.target.closest('button[data-i]');if(!b)return;d.close();done(list[+b.dataset.i])};
+  d.addEventListener('close',()=>d.remove());document.body.appendChild(d);d.showModal();
  }
  function libraryPick(done){
   const all=[];for(let i=0;i<1400;i++){const p=GSNKit.gsnLibraryPhoto('gsn-'+i);if(!p)break;all.push({...p,i})}
