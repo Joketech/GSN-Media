@@ -86,6 +86,13 @@ export function settleConcepts(raw,{copy={},people='none',history=[],size='insta
    why:cut(c.why,220)
   });
  }
+ // Real variety: if all three are full-picture posters, the last one becomes a different kind of page
+ // (an editorial magazine page, or a lesson post when there are points to teach).
+ const POSTER=['cover','giant','behind','corner','luxury','thumbnail'];
+ if(people!=='mine'&&out.every(c=>POSTER.includes(c.layout))){
+  const want=/\|/.test(out[2].support)?'lesson':'editorial';
+  out[2].layout=allowed.includes(want)?want:out[2].layout;
+ }
  return out;
 }
 

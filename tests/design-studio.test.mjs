@@ -140,3 +140,11 @@ test('pictures are kept: reused for free in a new run, survive deleting the run,
   assert.equal((await (await fetch(base+'/pictures',{headers:h})).json()).pictures.length,3);
  }finally{server.close();aiServer.close();api.close?.();await rm(dir,{recursive:true,force:true})}
 });
+
+test('three full-picture posters are never all you get: one becomes an editorial or lesson page',()=>{
+ const c=settleConcepts({concepts:[{layout:'cover'},{layout:'giant'},{layout:'luxury'}]},{copy:{}});
+ assert.equal(c[2].layout,'editorial');
+ const l=settleConcepts({concepts:[{layout:'cover'},{layout:'giant'},{layout:'luxury',support:'One | Two | Three'}]},{copy:{}});
+ assert.equal(l[2].layout,'lesson');
+ assert.equal(new Set(c.map(x=>x.layout)).size,3);
+});
