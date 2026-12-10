@@ -86,3 +86,25 @@ test('studio API: art director, quality check, 3 pictures, history, and clear re
   assert.equal((await fetch(base+'/magic/catalog',{headers:h})).status,404,'Magic stick is gone');
  }finally{server.close();aiServer.close();api.close?.();await rm(dir,{recursive:true,force:true})}
 });
+
+test('fal pictures: right model, shape and key; price shown; unknown models refused',async()=>{
+ const {createImageTools}=await import('../image-tools.mjs');
+ class InputError extends Error{constructor(m,s=400){super(m);this.status=s}}
+ const sent=[];
+ const fetchImpl=async(url,o)=>{
+  if(String(url).startsWith('https://fal.run/')){sent.push({url:String(url),auth:o.headers.Authorization,body:JSON.parse(o.body)});return new Response(JSON.stringify({images:[{url:'https://v3.fal.media/x.png'}]}),{status:200})}
+  if(String(url)==='https://v3.fal.media/x.png')return new Response(PNG,{status:200});
+  throw new Error('unexpected '+url);
+ };
+ const t=createImageTools({fetchImpl,env:{FAL_KEY:'fk',IMAGE_GEN_FREE:'off'},InputError,json:()=>{},body:async()=>({})});
+ assert.deepEqual(t.available(),['fal']);
+ const a=await t.generate({prompt:'a quiet atelier at dawn',purpose:'picture',aspect:'portrait'},{ws:'main'});
+ assert.equal(sent[0].url,'https://fal.run/fal-ai/bytedance/seedream/v4.5/text-to-image');
+ assert.equal(sent[0].auth,'Key fk');assert.deepEqual(sent[0].body.image_size,{width:1664,height:2496});
+ assert.match(a.cost,/\$0\.04 per picture/);assert.ok(a.image.startsWith('data:image/png;base64,'));
+ await t.generate({prompt:'a quiet atelier at dawn',purpose:'picture',aspect:'landscape',provider:'fal',model:'flux-ultra'},{ws:'main'});
+ assert.equal(sent[1].body.aspect_ratio,'3:2');assert.equal(sent[1].body.raw,true);
+ const n=await t.generate({prompt:'a quiet atelier at dawn',purpose:'picture',provider:'fal',model:'nano-banana-pro'},{ws:'main'});
+ assert.match(n.cost,/\$0\.15/);
+ await assert.rejects(t.generate({prompt:'x y z',provider:'fal',model:'dalle'},{ws:'main'}),/model must be one of/);
+});

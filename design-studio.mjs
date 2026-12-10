@@ -190,9 +190,13 @@ export function createDesignStudio({brain,imageTools,queue,load,save,list,serial
   if(!['none','ai','mine'].includes(people))throw new InputError('people must be none, ai or mine.');
   const pic=p.picture&&typeof p.picture==='object'?p.picture:{};
   const avail=imageTools.available();
-  const provider=pic.provider===undefined?(avail.includes('openai')?'openai':avail[0]):String(pic.provider);
+  const provider=pic.provider===undefined?(['fal','openai','pollinations'].find(x=>avail.includes(x))):String(pic.provider);
   if(!provider||!avail.includes(provider))throw new InputError(avail.length?`That picture service is not set up. Choose: ${avail.join(' or ')}.`:'No picture service is set up on this server yet. See docs/IMAGE-GENERATION.md.',400);
   const picture={provider};
+  if(provider==='fal'){
+   picture.model=pic.model===undefined?undefined:String(pic.model);
+   if(picture.model!==undefined&&!imageTools.falModels().includes(picture.model))throw new InputError(`Picture model must be one of: ${imageTools.falModels().join(', ')}.`);
+  }
   if(provider==='openai'){
    picture.model=pic.model===undefined?imageTools.models()[0]:String(pic.model);
    picture.quality=pic.quality===undefined?'medium':String(pic.quality);
